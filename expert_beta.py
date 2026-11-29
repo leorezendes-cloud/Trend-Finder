@@ -584,9 +584,11 @@ def matchup_prediction(game_id, version=None):
     # an approved Expert report belonging to the *identical* Scout snapshot;
     # never substitute another model version or change a pinned archive URL.
     if version is None and record.get('expert') is None:
+        # An approved Expert article is an immutable analysis of its original
+        # Scout snapshot. New production imports must not make it disappear.
+        # Never relabel its forecast, quotes or provenance as the new version.
         reviewed = [candidate for candidate in records
-                    if candidate.get('expert') is not None
-                    and candidate['scout'] == record['scout']]
+                    if candidate.get('expert') is not None]
         if reviewed:
             record = max(reviewed, key=lambda r: (r['generated_at'], r['version']))
     item = public_record(record)

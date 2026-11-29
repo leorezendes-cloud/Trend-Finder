@@ -101,6 +101,28 @@ def combined_cards(records, render_record, now):
         item['saved_picks'] = {'spread':{'side':None},'total':{'side':None}}
         item['show_scores'] = False
         item['forecast_pending'] = True
+    # Forecast imports and approved Expert publications are separate immutable
+    # versions. The newest import must not erase a previously approved report.
+    # Render the approved report through the normal access gate, retaining its
+    # original Expert quotes; do not substitute today's Scout market.
+    approved_by_game = {}
+    for record in records:
+        if record.get('expert') is None:
+            continue
+        game_id = record['scout']['game']['game_id']
+        prior = approved_by_game.get(game_id)
+        if prior is None or (record['generated_at'], record['version']) > (prior['generated_at'], prior['version']):
+            approved_by_game[game_id] = record
+    for game_id, approved in approved_by_game.items():
+        item = items.get(game_id)
+        if item is None:
+            continue
+        approved_item = render_record(approved)
+        for key in ('expert_picks', 'expert_available', 'expert_access', 'assessment'):
+            item[key] = approved_item.get(key)
+        item['expert_locked_quotes'] = approved['scout'].get('quotes', {})
+        # The breakdown must open the actual approved Expert version.
+        item['url'] = approved_item.get('url', item.get('url'))
     for record in legacy_records():
         historical = instant(record['kickoff_utc']) <= now
         if record['game_id'] in items:
