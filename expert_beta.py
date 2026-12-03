@@ -125,15 +125,29 @@ class Store:
         immutable(path, canonical(record))
         return digest
 
-    def records(self):
+    def records(self, *, matchups=None):
         # Cache validated forecasts only for the current HTTP request.
         cache = g.setdefault('_expert_records', {}) if has_request_context() else None
-        key = str(self.root.resolve())
-        if cache is not None and key in cache:
-            return cache[key]
+        scope = None if matchups is None else tuple(sorted(set(matchups)))
+        key = (str(self.root.resolve()), scope)
+        if cache is not None:
+            if key in cache:
+                return cache[key]
+            if scope is not None:
+                for (cached_root, cached_scope), rows in cache.items():
+                    if cached_root == key[0] and (cached_scope is None or set(scope) <= set(cached_scope)):
+                        return [row for row in rows if identity(row['scout']) in scope]
 
         records = []
-        for path in sorted((self.root/'forecasts').glob('*/*/*/*.json')):
+        archive = self.root / 'forecasts'
+        if scope is None:
+            paths = archive.glob('*/*/*/*.json')
+        else:
+            if any(not re.fullmatch(r'[0-9]{4}/[0-9]{1,2}/[A-Z]{2,3}-[A-Z]{2,3}', game)
+                   for game in scope):
+                raise ValueError('Invalid archive matchup scope')
+            paths = (path for game in scope for path in (archive / game).glob('*.json'))
+        for path in sorted(paths):
             raw = path.read_bytes()
             if hashlib.sha256(raw).hexdigest() != path.stem:
                 raise ValueError('Archive integrity check failed')
@@ -162,13 +176,10 @@ class Store:
             ids = []  # Fail closed until exactly two are selected.
         else:
             ids = json.loads(path.read_text())
-            available = {
-                identity(r['scout']) for r in self.records()
-                if int(r['scout']['game']['season']) == season
-                and int(r['scout']['game']['week']) == week
-            }
             if (not isinstance(ids, list) or len(ids) != 2
-                    or len(set(ids)) != 2 or not set(ids) <= available):
+                    or any(not isinstance(game, str) or not game.startswith(f'{season}/{week}/') for game in ids)
+                    or len(set(ids)) != 2
+                    or set(ids) != {identity(r['scout']) for r in self.records(matchups=ids)}):
                 raise ValueError('Featured configuration must name two games in this week')
 
         if cache is not None:
@@ -426,9 +437,9 @@ def private_cache(response):
     return response
 
 
-def records_or_fail():
+def records_or_fail(*, matchups=None):
     try:
-        return store().records()
+        return store().records() if matchups is None else store().records(matchups=matchups)
     except (OSError, ValueError, KeyError, TypeError):
         abort(503, description='Forecast archive needs operator review.')
 
@@ -495,9 +506,9 @@ def matchup_prediction(game_id, version=None):
 
 
 def dashboard():
-    records = records_or_fail()
     from plug_dashboard import weekly_dashboard
-    context = weekly_dashboard(records, public_record, clock())
+    show_history = request.args.get('history') == '1'
+    context = weekly_dashboard(None, public_record, clock(), include_history=show_history)
     response = current_app.make_response(render_template('expert_dashboard.html', **context))
     return private_cache(response)
 
