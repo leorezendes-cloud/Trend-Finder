@@ -1,5 +1,6 @@
 """Read latest valid saved market quotes; never calls a collector."""
 import csv,math
+from collections import defaultdict
 from pathlib import Path
 from datetime import datetime,timezone,timedelta
 from zoneinfo import ZoneInfo
@@ -20,16 +21,34 @@ def stamp(value):
     return t.astimezone(timezone.utc)
 
 def market_games(root,now=None,quote_cutoff=None):
-    root=Path(root);now=now or datetime.now(timezone.utc);schedule=read(root/'nfl_games.csv');week=active_week(schedule,now);quotes=read(root/'public_money_snapshots.csv');output=[]
+    root = Path(root)
+    now = now or datetime.now(timezone.utc)
+    schedule = read(root / 'nfl_games.csv')
+    week = active_week(schedule, now)
+    if week is None:
+        return []
+    upcoming = []
     for row in schedule:
         try:
-            ko=datetime.fromisoformat(row['gameday']+'T'+row['gametime']).replace(tzinfo=ZoneInfo('America/New_York')).astimezone(timezone.utc)
-            identity=(int(row['season']),int(row['week']))
-        except (KeyError,ValueError):continue
-        if row.get('away_score') or row.get('home_score') or ko<=now or identity!=week:continue
+            ko = datetime.fromisoformat(row['gameday'] + 'T' + row['gametime']).replace(tzinfo=ZoneInfo('America/New_York')).astimezone(timezone.utc)
+            identity = (int(row['season']), int(row['week']))
+        except (KeyError, ValueError):
+            continue
+        if not row.get('away_score') and not row.get('home_score') and ko > now and identity == week:
+            upcoming.append((row, ko))
+    quotes = defaultdict(list)
+    ids = {row['game_id'] for row, _ in upcoming}
+    path = root / 'public_money_snapshots.csv'
+    if ids and path.exists():
+        with path.open(newline='', encoding='utf-8-sig') as stream:
+            for quote in csv.DictReader(stream):
+                if quote.get('game_id') in ids:
+                    quotes[quote['game_id']].append(quote)
+    output = []
+    for row, ko in upcoming:
         latest={}
-        for q in quotes:
-            if q.get('game_id')!=row['game_id'] or any(q.get(k)!=row.get(k) for k in ('away_team','home_team')):continue
+        for q in quotes[row['game_id']]:
+            if any(q.get(k)!=row.get(k) for k in ('away_team','home_team')):continue
             try:t=stamp(q['captured_at_utc']);qko=stamp(q['kickoff_utc'])
             except (ValueError,KeyError,TypeError,AttributeError):continue
             if not t<=now<ko or qko!=ko or (quote_cutoff is not None and t>quote_cutoff):continue

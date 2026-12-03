@@ -12,8 +12,6 @@ def home_dog_alert(root, now=None):
     now=now or datetime.now(EASTERN)
     if now.tzinfo is None:raise ValueError('Alert clock needs a timezone')
     now=now.astimezone(EASTERN)
-    with (root/'nfl_games.csv').open(newline='') as source:
-        rows=effective_rows(csv.DictReader(source),root/'nfl_games.csv')
     upcoming=[]
     for game in upcoming_rows(root,now):
         if not game.get('gameday') or not game.get('gametime'):continue
@@ -27,6 +25,10 @@ def home_dog_alert(root, now=None):
     if not upcoming:return None
     kickoff,game,spread=min(upcoming,key=lambda item:item[0])
     season=int(game['season'])
+    path = root / 'nfl_games.csv'
+    with path.open(newline='', encoding='utf-8-sig') as source:
+        season_rows = [row for row in csv.DictReader(source) if row.get('season') == str(season)]
+    rows = effective_rows(season_rows, path)
     eligible=[]
     for row in rows:
         if row.get('location')=='Neutral' or not row.get('gameday') or not row.get('gametime'):continue

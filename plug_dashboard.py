@@ -1,5 +1,6 @@
 """Read-only combined forecast cards; original models and archived lines stay intact."""
 import csv
+from collections import defaultdict
 import math
 from pathlib import Path
 from flask import url_for
@@ -189,11 +190,13 @@ def combined_cards(records, render_record, now, *, sources=None):
             item['scout']['sources'] = archive_item['scout'].get('sources', [])
     upcoming, earlier = [], []
     wanted={game_id for game_id,item in items.items() if instant(item['scout']['game']['kickoff_utc'])>now}
-    market_rows=[]
+    markets_by_game = defaultdict(list)
     path=ROOT/'public_money_snapshots.csv'
     if wanted and path.exists():
         with path.open(newline='',encoding='utf-8-sig') as source:
-            market_rows=[r for r in csv.DictReader(source) if r.get('game_id') in wanted and r.get('market') in ('Moneyline','Spread','Total')]
+            for row in csv.DictReader(source):
+                if row.get('game_id') in wanted and row.get('market') in ('Moneyline', 'Spread', 'Total'):
+                    markets_by_game[row['game_id']].append(row)
 
     # Score records are imported or confirmed by the existing ESPN overlay.
     # An unconfirmed/live score must never be graded.
@@ -209,6 +212,7 @@ def combined_cards(records, render_record, now, *, sources=None):
         future = instant(game['kickoff_utc']) > now
         item['upcoming'] = future
         item['market'] = None
+        market_rows = markets_by_game.get(game['game_id'], ())
         item['line_movement'] = compare_line(originals[game['game_id']], ROOT, now, rows=market_rows) if future and game['game_id'] in originals else None
         if future:
             market = matchup_public_market(ROOT,dict(game_id=game['game_id'],away=game['away_team'],
@@ -222,9 +226,9 @@ def combined_cards(records, render_record, now, *, sources=None):
 
 def load_schedule():
     from scout4.stats import read_csv
-    from pregame_lines import effective_rows
-    path = ROOT/'nfl_games.csv'
-    return effective_rows(read_csv(path), path, include_scores=False)
+    # Slate selection uses schedule identity and kickoff. Market overlays are
+    # built from saved quotes after the active games have been selected.
+    return read_csv(ROOT / 'nfl_games.csv')
 
 
 def weekly_dashboard(records, render_record, now, *, include_history=True):
