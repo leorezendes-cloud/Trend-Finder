@@ -10,21 +10,47 @@ def effective_rows(rows,path,*,include_scores=True):
     manual_path=root/'manual_spread_overrides.csv';manual={}
     if manual_path.exists():
         with manual_path.open(newline='') as f:manual={r['game_id']:r for r in csv.DictReader(f)}
-    snapshots=root/'public_money_snapshots.csv';latest={};latest_totals={};games={g['game_id']:g for g in rows};now=datetime.now(timezone.utc)
+    snapshots = root / 'public_money_snapshots.csv'
+    latest, latest_totals = {}, {}
+    games = {g['game_id']: g for g in rows}
+    now = datetime.now(timezone.utc)
+    eastern = ZoneInfo('America/New_York')
+    kickoffs = {}
     if snapshots.exists():
-        with snapshots.open(newline='') as f:
-            for s in csv.DictReader(f):
-                g=games.get(s.get('game_id'))
-                if not g or s.get('sportsbook')!='DraftKings' or s.get('market') not in ('Spread','Total'):continue
-                if s['market']=='Spread' and (s.get('side_a'),s.get('side_b'))!=(g['away_team'],g['home_team']):continue
-                if s['market']=='Total' and (s.get('side_a'),s.get('side_b'))!=('Over','Under'):continue
+        with snapshots.open(newline='') as stream:
+            for quote in csv.DictReader(stream):
+                game_id = quote.get('game_id')
+                game = games.get(game_id)
+                market = quote.get('market')
+                if not game or quote.get('sportsbook') != 'DraftKings' or market not in ('Spread', 'Total'):
+                    continue
+                teams = (game['away_team'], game['home_team']) if market == 'Spread' else ('Over', 'Under')
+                if (quote.get('side_a'), quote.get('side_b')) != teams:
+                    continue
+                selected = latest if market == 'Spread' else latest_totals
                 try:
-                    capture=datetime.fromisoformat(s['captured_at_utc']);kickoff=datetime.fromisoformat(g['gameday']+'T'+g['gametime']).replace(tzinfo=ZoneInfo('America/New_York'))
-                    claimed=datetime.fromisoformat(s['kickoff_utc']);a=float(s['line_a']);b=float(s['line_b'])
-                    if capture.tzinfo is None or claimed.tzinfo is None or claimed!=kickoff or capture>=kickoff or capture>now or not all(math.isfinite(v) for v in (a,b)) or (s['market']=='Spread' and abs(a+b)>1e-8) or (s['market']=='Total' and (a<=0 or abs(a-b)>1e-8)):continue
-                except (KeyError,ValueError,TypeError):continue
-                selected = latest if s['market']=='Spread' else latest_totals
-                if g['game_id'] not in selected or capture>selected[g['game_id']][0]:selected[g['game_id']]=(capture,kickoff,a,s['source_url'])
+                    captured = datetime.fromisoformat(quote['captured_at_utc'])
+                    if captured.tzinfo is None or captured > now:
+                        continue
+                    prior = selected.get(game_id)
+                    if prior is not None and captured <= prior[0]:
+                        continue
+                    if game_id not in kickoffs:
+                        kickoffs[game_id] = datetime.fromisoformat(
+                            game['gameday'] + 'T' + game['gametime']).replace(tzinfo=eastern)
+                    kickoff = kickoffs[game_id]
+                    if captured >= kickoff or datetime.fromisoformat(quote['kickoff_utc']) != kickoff:
+                        continue
+                    away, home = float(quote['line_a']), float(quote['line_b'])
+                    if not math.isfinite(away) or not math.isfinite(home):
+                        continue
+                    if market == 'Spread' and abs(away + home) > 1e-8:
+                        continue
+                    if market == 'Total' and (away <= 0 or abs(away - home) > 1e-8):
+                        continue
+                except (KeyError, ValueError, TypeError):
+                    continue
+                selected[game_id] = (captured, kickoff, away, quote['source_url'])
     for g in rows:
         g['line_source']='Original CSV';g['line_capture']='';g['line_minutes']='';g['line_url']=''
         m=manual.get(g['game_id']);s=latest.get(g['game_id'])
