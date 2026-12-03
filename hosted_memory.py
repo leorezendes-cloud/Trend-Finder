@@ -75,15 +75,19 @@ def install_memory_gate(application):
                 g.historical_window_context = context
                 return  # Cached public summaries do not perform historical scans.
         is_home = request.endpoint == 'home'
-        if is_home and request.method in ('HEAD', 'POST'):
-            return  # Probe or legacy-form redirect; neither computes analytics.
-        cached = application.extensions.get('hosted_home_context') if is_home and request.method == 'GET' else None
+        fragment = request.endpoint == 'home_analytics'
+        if is_home and (application.config.get('HOME_ANALYTICS_DEFERRED') or request.method in ('HEAD', 'POST')):
+            return  # The hosted landing page renders only the lightweight slate.
+        if fragment and request.method == 'HEAD':
+            return
+        cached = application.extensions.get('hosted_home_context') if (is_home or fragment) and request.method == 'GET' else None
         if cached is not None and monotonic() < cached[0]:
             g.hosted_home_context = cached[1]
             return
         # Never let queued analytics occupy every Gunicorn thread indefinitely.
         # A busy response bounds the wait even if the active report stalls.
-        if not gate.acquire(timeout=1):
+        admitted = gate.acquire(blocking=False) if fragment else gate.acquire(timeout=1)
+        if not admitted:
             if cached is not None:
                 g.hosted_home_context = cached[1]
                 return  # Reuse the last public snapshot until analytics are free.

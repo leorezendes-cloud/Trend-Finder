@@ -359,3 +359,32 @@ class NavigationLoadingTests(unittest.TestCase):
                     self.assertNotIn(b'analytics_loading.js',response.data)
             finally:release.set()
             self.assertEqual(running.result(timeout=2),200)
+class DeferredHomeAnalyticsTests(unittest.TestCase):
+    def test_slate_loads_while_fragment_is_busy_then_trends_recover(self):
+        from unittest.mock import patch
+        from wsgi import app
+
+        gate = app.extensions['hosted_analytics_gate']
+        with patch.dict(app.extensions, {'hosted_home_context': None}), \
+                patch('active_trends.load_highlights', return_value=[]) as trends, \
+                patch('emerging_alerts.home_dog_alert', return_value=None), \
+                patch('fan_views.data_freshness', return_value={}):
+            client = app.test_client()
+            self.assertTrue(gate.acquire(blocking=False))
+            try:
+                home = client.get('/')
+                self.assertEqual(home.status_code, 200)
+                self.assertIn('NFL Scores &amp; Matchups', home.text)
+                self.assertIn('data-url="/api/home-analytics"', home.text)
+                fragment = client.get('/api/home-analytics')
+                self.assertEqual(fragment.status_code, 503)
+                self.assertEqual(fragment.headers['Retry-After'], '1')
+                trends.assert_not_called()
+            finally:
+                gate.release()
+            fragment = client.get('/api/home-analytics')
+            self.assertEqual(fragment.status_code, 200)
+            self.assertIn('See All Hot Trends', fragment.text)
+            self.assertEqual(fragment.headers['Cache-Control'], 'no-store')
+            self.assertEqual(client.get('/api/home-analytics').status_code, 200)
+            trends.assert_called_once()
