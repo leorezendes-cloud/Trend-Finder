@@ -68,7 +68,7 @@ class ExpertPipelineTests(unittest.TestCase):
   before={p:p.read_bytes() for p in (self.store/'forecasts').rglob('*.json')}
   self.worker();self.assertEqual(len(self.calls),20);self.assertEqual(before,{p:p.read_bytes() for p in (self.store/'forecasts').rglob('*.json')})
   for p,raw in self.input_bytes.items():self.assertEqual(p.read_bytes(),raw)
-  with patch.dict(app.config,{'EXPERT_BETA_ENABLED':True,'EXPERT_BETA_STORE':str(self.store),'EXPERT_PREMIUM_MEMBER_IDS':['1'],'MEMBERSHIP_DATABASE':str(self.root/'members.db'),'TESTING':True}),patch('plug_dashboard.legacy_records',return_value=[]):
+  with patch.dict(app.config,{'EXPERT_BETA_ENABLED':True,'EXPERT_BETA_ALL_FREE':False,'EXPERT_BETA_STORE':str(self.store),'EXPERT_PREMIUM_MEMBER_IDS':['1'],'MEMBERSHIP_DATABASE':str(self.root/'members.db'),'TESTING':True}),patch('plug_dashboard.legacy_records',return_value=[]):
    with app.app_context():
     migrate()
     with db():db().execute("INSERT INTO members(id,email,password_hash) VALUES(1,'premium@test.invalid','unused'),(2,'free@test.invalid','unused')")

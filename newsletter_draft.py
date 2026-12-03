@@ -86,14 +86,15 @@ def _expert_newsletter_story(report):
     overview = next((clean(section.get('text')) for section in sections
                      if section.get('heading') == 'Matchup Overview'), '')
     # A complete reviewed summary is the most reliable standalone football story.
-    story = summary if len(summary) >= 65 else overview
+    editorial = report.get('decision_policy') == 'independent-editorial-v1'
+    story = summary if editorial or len(summary) >= 65 else overview
     if not story:
         story = final or clean(report.get('betting_assessment'))
     if not story:
         return 'The Expert’s full matchup breakdown is ready to read.'
 
     # Avoid repeating a long article in the newsletter. Cut at sentence boundaries.
-    sentences = re.split(r'(?<=[.!?])\\s+', story)
+    sentences = re.split(r'(?<=[.!?])\s+', story)
     excerpt = ''
     for sentence in sentences:
         if excerpt and len(excerpt) + len(sentence) + 1 > 440:
@@ -102,7 +103,7 @@ def _expert_newsletter_story(report):
     if not excerpt:
         excerpt = story
 
-    if report.get('decision_policy') == 'independent-editorial-v1':
+    if editorial:
         return excerpt
 
     # Preserve the approved football prose. Only append pick status if the
