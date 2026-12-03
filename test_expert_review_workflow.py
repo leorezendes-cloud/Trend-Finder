@@ -80,7 +80,8 @@ class NewsletterRefreshTests(unittest.TestCase):
             status = refresh_unapproved_featured(NOW)
         self.assertEqual(status, "featured-section-refreshed")
         sections = json.loads(db().execute("SELECT sections FROM newsletter_issues WHERE id=1").fetchone()[0])
-        self.assertIn("Expert's take:", sections["predictions"])
+        self.assertIn("The Expert's Take:", sections["predictions"])
+        self.assertEqual(refresh_unapproved_featured(NOW), "featured-expert-already-present")
         self.assertEqual(sections["trends"], "Owner trend edits remain")
         self.assertEqual(sections["matchups"], "Owner notes")
 

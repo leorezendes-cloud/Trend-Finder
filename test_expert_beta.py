@@ -95,7 +95,7 @@ class ExpertBetaTests(unittest.TestCase):
                 self.assertIsNone(pinned['expert_picks'])
                 self.assertEqual(pinned['version'], original)
 
-    def test_comparison_does_not_borrow_expert_from_different_forecast(self):
+    def test_comparison_keeps_reviewed_forecast_after_rollover(self):
         from expert_beta import matchup_prediction
         from flask import g
         other = copy.deepcopy(self.games[0])
@@ -107,9 +107,13 @@ class ExpertBetaTests(unittest.TestCase):
             with app.test_request_context('/matchup/' + game_id):
                 g.member = None
                 selected = matchup_prediction(game_id)
-                self.assertEqual(selected['version'], original)
-                self.assertFalse(selected['expert_available'])
-                self.assertIsNone(selected['expert_picks'])
+                self.assertNotEqual(selected['version'], original)
+                self.assertTrue(selected['expert_available'])
+                self.assertEqual(selected['expert_picks']['ats_side'], self.games[0]['game']['away_team'])
+                pinned = matchup_prediction(game_id, version=original)
+                self.assertEqual(pinned['version'], original)
+                self.assertFalse(pinned['expert_available'])
+                self.assertIsNone(pinned['expert_picks'])
 
     def test_comparison_never_leaks_unfeatured_expert_analysis(self):
         from expert_beta import matchup_prediction

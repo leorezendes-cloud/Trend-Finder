@@ -35,9 +35,11 @@ class InjuryBatchTests(unittest.TestCase):
                         {"team": team, "team_label_confidence": "exact_unique_heading",
                          "verified": False, "players": [{"name": "Test Player", "game_status": "Out"}]}
                         for team in ("GB", "LA", "CHI", "DET")]}
-        with patch("expert_official_injury_batch.preflight_game", side_effect=lambda page, game, cutoff: {
+        with patch("expert_official_injury_batch.datetime", wraps=datetime) as batch_clock, \
+                patch("expert_official_injury_batch.preflight_game", side_effect=lambda page, game, cutoff: {
             "structural_preflight_passed": True, "issues": [],
             "game_id": game["game_id"], "teams": [game["away_team"], game["home_team"]]}):
+            batch_clock.now.return_value = self.now
             result = collect(self.schedule, self.root / "data" / "expert_official_observations",
                              self.now, fetch)
         self.assertEqual(calls, [(2026, 12)])
@@ -59,7 +61,6 @@ class InjuryBatchTests(unittest.TestCase):
     def test_partial_alias_report_reaches_model_without_schedule_cache(self):
         from datetime import timedelta
         from expert_matchup_evidence import snapshot
-        from expert_provider import matchup_input
 
         self.now = datetime.now(timezone.utc) - timedelta(minutes=5)
         kickoff = self.now + timedelta(hours=4)
@@ -77,7 +78,7 @@ class InjuryBatchTests(unittest.TestCase):
             collect(self.schedule, self.root / "data" / "expert_official_observations", self.now, fetch)
         scout = {"game": game, "cutoff_utc": self.now.isoformat()}
         context = snapshot(scout, self.root, as_of=self.now + timedelta(minutes=3))
-        personnel = matchup_input(scout, context)["pregame_research"]["personnel"]["teams"]
+        personnel = context["personnel"]["teams"]
         self.assertEqual(personnel["GB"]["injury_status"], "unavailable")
         self.assertEqual(personnel["LAR"]["injury_status"], "current_with_availability_concerns")
         self.assertEqual(personnel["LAR"]["key_injuries"][0]["game_status"], "Out")

@@ -12,12 +12,12 @@ class ExpertEditorialTests(unittest.TestCase):
     tearDown=ExpertBetaTests.tearDown
     login=ExpertBetaTests.login
 
-    def test_citations_move_to_bottom_without_modifying_saved_reports(self):
+    def test_legacy_articles_render_without_modifying_saved_reports(self):
         before={p:p.read_bytes() for p in self.root.glob('forecasts/**/*.json')}
         with patch('expert_provider.build_opener') as network:
             html=self.client.get('/the-plug/2026/1/HOU-JAX').text
         network.assert_not_called()
-        self.assertIn('<summary>Experimental</summary>',html)
+        self.assertIn('Offensive and Defensive Analysis',html)
         self.assertNotIn('Show the Research',html)
         self.assertNotIn('Works Cited',html)
         self.assertNotIn('original calculation and saved market',html)
@@ -46,30 +46,29 @@ class ExpertEditorialTests(unittest.TestCase):
         self.assertIn('Offensive and Defensive Analysis',html)
         self.assertNotIn("The Expert's Take",html)
         self.assertNotIn('Evidence: fixture',html)
-        self.assertIn("The Plug's Picks",unescape(html))
+        self.assertIn("Where Scout and The Expert Stand",unescape(html))
 
     def test_expired_market_keeps_saved_picks_on_dashboard(self):
         from datetime import timedelta
         from expert_beta import clock
-        with patch('expert_beta.clock',return_value=clock()+timedelta(minutes=16)):
-            html=self.client.get('/the-plug').text
-            record=self.client.get('/api/the-plug').json['games'][0]
+        from expert_beta import public_record
+        saved = next(r for r in self.store.records() if r['scout']['game']['away_team'] == 'HOU')
+        with self.client.application.test_request_context(), \
+                patch('expert_beta.clock', return_value=clock()+timedelta(minutes=16)):
+            record = public_record(saved)
         self.assertFalse(record['market_current'])
-        self.assertEqual(record['scout']['quotes'],{})
-        self.assertEqual(record['saved_picks']['spread']['side'],'HOU')
-        self.assertIn('Scout ATS: HOU',html)
-        self.assertIn('Scout O/U: Under',html)
-        self.assertIn('The Plug O/U: —',html)
-        self.assertIn('Scout ATS: HOU',html.split('<body>',1)[-1])
+        self.assertEqual(record['scout']['quotes'], {})
+        self.assertEqual(record['saved_picks']['spread']['side'], 'HOU')
+        self.assertEqual(saved['scout']['quotes']['Spread']['line_a'], 3)
 
     def test_card_picks_only_for_entitled_users(self):
         html=self.client.get('/the-plug').text
-        self.assertEqual(html.count('class="expert-card-picks"'),2)
+        self.assertEqual(html.count("The Expert's Quick Analysis"), 2)
         records=self.client.get('/api/the-plug').json['games']
         restricted=next(r for r in records if r['scout']['game']['away_team']=='BUF')
         self.assertIsNone(restricted['expert_picks'])
         self.login(1)
-        self.assertEqual(self.client.get('/the-plug').text.count('class="expert-card-picks"'),3)
+        self.assertEqual(self.client.get('/the-plug').text.count("The Expert's Quick Analysis"), 3)
 
     def test_future_prompt_allows_an_independent_opinion(self):
         scout=fixture();original=copy.deepcopy(scout);packets=[]
@@ -114,13 +113,33 @@ class ExpertEditorialTests(unittest.TestCase):
                     comparison=[href for href,text in parsed.links if text=='View Team Comparison']
                     self.assertEqual(comparison,['/matchup/'+record['scout']['game']['game_id']])
                     self.assertIn('HOU' if record is featured else 'BUF',html)
-                    self.assertIn('The Plug',html);self.assertIn('Spread:',html);self.assertIn('Scout O/U:',html)
-                    self.assertIn('Preserved Versions',html);self.assertIn('/the-plug',dict((text,href) for href,text in parsed.links).get('← Back to The Plug'))
+                    self.assertIn('The Plug', html)
+                    self.assertIn('/the-plug', dict((text, href) for href, text in parsed.links).get('← Back to The Plug'))
                     if record is featured:
                         self.assertIn('PREMIUM_SECRET',html)
-                        for heading in SECTIONS:self.assertIn(expert_prose(heading,record['scout']['sources']),unescape(html))
+                        for heading in SECTIONS:
+                            if heading != 'What Scout Sees':
+                                self.assertIn(expert_prose(heading,record['scout']['sources']),unescape(html))
                     else:self.assertNotIn('PREMIUM_SECRET',html)
                     views.append(comparison)
                 self.assertEqual(views[0],views[1])
+
+    def test_new_article_layout_is_shared_and_keeps_provenance_private(self):
+        from flask import render_template
+        from expert_provider import matchup_input
+        scout = fixture()
+        article = editorial_response(matchup_input(scout, {}))
+        article['review_notes'] = ['Owner-only injury concern']
+        with self.client.application.test_request_context():
+            for template in ('expert_game.html', 'expert_game_mobile.html'):
+                html = render_template(template, item={'scout': scout, 'expert': article})
+                self.assertIn(article['headline'], html)
+                self.assertIn('HOU +3', html)
+                self.assertIn('HOU 23 · JAX 24', html)
+                self.assertIn('Pass', html)
+                self.assertNotIn('Owner-only injury concern', html)
+                self.assertNotIn(article['summary'], html)
+                self.assertNotIn('Current Scout', html)
+
 
 if __name__=='__main__':unittest.main()

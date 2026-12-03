@@ -118,7 +118,7 @@ def init_newsletter(app):
             raise click.ClickException('Saved issue is not a draft; refusing to change it.')
         sections, metadata = build_draft(Path(app.root_path), now, frequency='weekly')
         featured = sections['predictions']
-        if "Expert's take:" not in featured:
+        if "expert's take:" not in featured.lower():
             raise click.ClickException(
                 'No public featured Expert analysis matched an eligible Plug selection. '
                 'Nothing changed. Warnings: ' + '; '.join(metadata.get('warnings', [])))
@@ -163,7 +163,7 @@ def init_newsletter(app):
             raise click.ClickException('Only an approved frozen issue can be revised this way.')
         generated, _ = build_draft(Path(app.root_path), now, frequency='weekly')
         featured = generated.get('predictions') or ''
-        if "Expert's take:" not in featured:
+        if "expert's take:" not in featured.lower():
             raise click.ClickException('No eligible approved featured Expert; nothing created.')
         sections = json.loads(source['sections'])
         sections['predictions'] = featured
@@ -218,7 +218,7 @@ def init_newsletter(app):
         lines = normalized.splitlines()
         if not lines or not lines[0].startswith('ARI @ SEA'):
             raise click.ClickException('Issue #6 does not feature ARI @ SEA; refusing edit.')
-        indices = [i for i, line in enumerate(lines) if line.startswith("Expert's take: ")]
+        indices = [i for i, line in enumerate(lines) if line.lower().startswith("expert's take: ")]
         if len(indices) != 1:
             raise click.ClickException('Expected exactly one existing Expert teaser.')
         lines[indices[0]] = "Expert's take: " + teaser
@@ -746,14 +746,14 @@ def refresh_unapproved_featured(now=None):
     baseline = (metadata.get('original_sections') or {}).get('predictions')
     if baseline is None or current_block != baseline:
         return 'owner-edits-preserved'
-    if "Expert's take:" in current_block:
+    if "expert's take:" in current_block.lower():
         return 'featured-expert-already-present'
 
     warnings = []
     picks, experts, versions = _plug_content(now, _origin(), warnings,
                                             max_picks=None, root=Path(current_app.root_path))
     featured, _ = _weekly_featured_pick(picks, experts, versions, warnings)
-    if "Expert's take:" not in featured:
+    if "expert's take:" not in featured.lower():
         return 'awaiting-featured-expert'
     if current_block == featured:
         return 'already-current'
