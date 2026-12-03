@@ -86,7 +86,7 @@ def _attach_final(item, scores):
     }
 
 
-def combined_cards(records, render_record, now, *, slate=None):
+def combined_cards(records, render_record, now, *, sources=None):
     items = {}
     originals = {}
     from forecast_history import pregame_record
@@ -123,7 +123,7 @@ def combined_cards(records, render_record, now, *, slate=None):
         item['expert_locked_quotes'] = approved['scout'].get('quotes', {})
         # The breakdown must open the actual approved Expert version.
         item['url'] = approved_item.get('url', item.get('url'))
-    legacy = legacy_records() if slate is None else legacy_records(slate)
+    legacy = legacy_records() if sources is None else sources.values()
     versions = {record['version']: record for record in records}
     for record in legacy:
         historical = instant(record['kickoff_utc']) <= now
@@ -239,8 +239,9 @@ def weekly_dashboard(records, render_record, now, *, include_history=True):
         from expert_beta import identity, records_or_fail
         matchups = None if include_history else [identity({'game': row}) for row in slate]
         records = records_or_fail(matchups=matchups)
-    future, earlier = combined_cards(records, render_record, now,
-                                     slate=None if include_history else slate)
+    legacy = legacy_records() if include_history else legacy_records(slate)
+    sources = {record['game_id']: record for record in legacy}
+    future, earlier = combined_cards(records, render_record, now, sources=sources)
     by_id = {item['scout']['game']['game_id']:item for item in future+earlier}
     sections = {'games':[], 'underway_games':[], 'completed_games':[], 'awaiting_games':[],
                 'historical_games':[], 'active_slate':active, 'show_history':include_history}
@@ -338,10 +339,11 @@ def weekly_dashboard(records, render_record, now, *, include_history=True):
                 except (OSError, ValueError, KeyError, TypeError):
                     # Invalid, tampered or missing journals never appear as picks.
                     continue
-    from scout_dynamic_public import attach as attach_current_scout
+    from scout_dynamic_public import attach as attach_current_scout, replay_totals
+    totals = replay_totals()
     for group in ('games','underway_games','completed_games','awaiting_games','historical_games'):
         for item in sections.get(group, []):
-            attach_current_scout(ROOT, item, now=now)
+            attach_current_scout(ROOT, item, now=now, sources=sources, totals=totals)
     from plug_ats_v5_weekly import SCOUT_POLICY, grade, read_week
     scout_weeks = {}
     for group in ('games', 'underway_games', 'completed_games', 'awaiting_games', 'historical_games'):

@@ -10,6 +10,7 @@ from app import app
 from expert_beta import Store, SECTIONS, canonical, clock, generate_draft, grade, identity, validate_scout
 from expert_beta_cli import feature, save_final
 from membership import migrate, db
+from plug_dashboard import legacy_records as read_legacy_records
 
 
 def fixture(away='HOU', home='JAX', historical=False):
@@ -75,6 +76,18 @@ class ExpertBetaTests(unittest.TestCase):
     def login(self, member):
         with self.client.session_transaction() as session:
             session['member_id']=member;session['member_version']=0
+
+    def test_plug_reuses_scout_sources_and_totals_across_cards(self):
+        with patch('plug_dashboard.legacy_records', wraps=read_legacy_records), \
+                patch('forecast_history.official_sources', return_value={}) as forecasts, \
+                patch('scout5_totals.load_bundle', return_value={}) as totals:
+            response = self.client.get('/the-plug')
+        self.assertEqual(response.status_code, 200)
+        for scout in self.games:
+            self.assertIn(scout['game']['game_id'], response.text)
+        forecasts.assert_called_once()
+        self.assertEqual(len(forecasts.call_args.kwargs['slate']), len(self.games))
+        totals.assert_called_once()
 
     def test_plug_landing_page_defers_historical_cards(self):
         old = fixture('DET', 'MIN', historical=True)
