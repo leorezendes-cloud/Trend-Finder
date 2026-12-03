@@ -27,7 +27,28 @@ class ExpertMatchupEvidenceTests(unittest.TestCase):
             writer.writerows(entries)
 
     def test_missing_schedule_has_no_fabricated_stats(self):
-        self.assertEqual(snapshot(self.scout, self.root), {})
+        result = snapshot(self.scout, self.root)
+        self.assertNotIn("team_form", result)
+        self.assertEqual(result["personnel"]["teams"]["PHI"]["injury_status"], "unavailable")
+
+    def test_verified_empty_weekly_report_is_distinct_from_missing_and_stale(self):
+        from datetime import datetime, timedelta, timezone
+        from expert_official_injury_import import import_verified
+
+        observed = datetime(2026, 10, 31, 12, tzinfo=timezone.utc)
+        cutoff = observed + timedelta(hours=1)
+        kickoff = observed + timedelta(days=2)
+        self.scout["game"].update(game_id="2026_09_PHI_WAS", week=9,
+                                  kickoff_utc=kickoff.isoformat())
+        import_verified(dict(season=2026, week=9, game_id="2026_09_PHI_WAS",
+                             team="PHI", source_url="https://www.nfl.com/injuries/league/2026/REG9",
+                             published_at=observed.isoformat(), observed_at=observed.isoformat(),
+                             kickoff_utc=kickoff.isoformat(), report_complete=True, players=[]), self.root)
+        teams = snapshot(self.scout, self.root, cutoff)["personnel"]["teams"]
+        self.assertEqual(teams["PHI"]["injury_status"], "current_without_listed_availability_concerns")
+        self.assertEqual(teams["WAS"]["injury_status"], "unavailable")
+        stale = snapshot(self.scout, self.root, cutoff + timedelta(days=1))["personnel"]["teams"]
+        self.assertEqual(stale["PHI"]["injury_status"], "stale")
 
     def test_only_prior_completed_games_appear(self):
         self._schedule([

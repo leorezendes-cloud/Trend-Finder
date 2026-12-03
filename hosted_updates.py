@@ -23,19 +23,19 @@ def initialize_data(source, target):
             temporary = path.with_suffix('.persistent-link')
             temporary.symlink_to(saved)
             temporary.replace(path)
-    for relative in ('data/scout4', 'data/expert_official_observations', 'data/member_lines', 'data/research_qbs', 'data/recovered_totals', 'logs',
+    for relative in ('data/scout4', 'data/expert_official_observations', 'data/expert_official_injuries', 'data/member_lines', 'data/research_qbs', 'data/recovered_totals', 'logs',
                      'plug_dynamic_research', 'plug_dynamic_closing', 'plug_dynamic_official', 'scout_dynamic'):
         original, saved = source / relative, target / relative
         if original.is_symlink():
             continue
-        if (relative.startswith('plug_dynamic_') or relative == 'scout_dynamic') and original.exists() and saved.exists():
+        if (relative.startswith('plug_dynamic_') or relative in ('scout_dynamic', 'data/expert_official_injuries')) and original.exists() and saved.exists():
             # Preserve records made before persistence was configured. Conflicts
             # require review; never discard either immutable copy.
             files = [p for p in original.rglob('*') if p.is_file() and p.suffix != '.lock']
             for path in files:
                 destination = saved/path.relative_to(original)
                 if destination.exists() and destination.read_bytes() != path.read_bytes():
-                    raise ValueError('Conflicting persistent dynamic record: '+str(path))
+                    raise ValueError('Conflicting persistent record: '+str(path))
             from plug_publication import immutable
             for path in files:
                 immutable(saved/path.relative_to(original), path.read_bytes())

@@ -10,7 +10,7 @@ from expert_automation import execute_once
 from expert_auto_queue import production_queue
 from expert_beta_cli import draft
 from expert_review_publication import run as publish_reviews
-from test_expert_beta import fixture,report
+from test_expert_beta import fixture,editorial_response
 from membership import migrate,db
 
 class ExpertPipelineTests(unittest.TestCase):
@@ -22,6 +22,7 @@ class ExpertPipelineTests(unittest.TestCase):
   for mod in ['expert_beta','expert_beta_cli','expert_auto_queue','expert_review_publication','expert_provider','plug_publication']:
    self.stack.enter_context(patch(mod+'.clock',side_effect=lambda:self.now))
   self.stack.enter_context(patch.dict(os.environ,{'TREND_FINDAH_EXPERT_AUTO_PROVIDER':'gemini','TREND_FINDAH_EXPERT_AUTO_DRAFT':'1','EXPERT_GEMINI_FREE_TIER_CONFIRMED':'1','TREND_FINDAH_EXPERT_AUTO_PUBLISH':'1','TREND_FINDAH_EXPERT_DAILY_LIMIT':'16','TREND_FINDAH_EXPERT_RUN_LIMIT':'4','TREND_FINDAH_EXPERT_GEMINI_MODEL':'gemini-2.5-flash','GEMINI_API_KEY':'OFFLINE-FAKE-KEY'},clear=True))
+  self.stack.enter_context(patch('expert_auto_queue.refresh_expert_evidence', return_value={}))
   self.stack.enter_context(patch('socket.socket.connect',side_effect=AssertionError('Real network prohibited')))
   self.stack.enter_context(patch('scout4.blend.run',side_effect=AssertionError('Forecast generation prohibited')))
   self.stack.enter_context(patch('expert_auto_queue.time.sleep',side_effect=lambda n:setattr(self,'now',self.now+timedelta(seconds=n))))
@@ -33,9 +34,8 @@ class ExpertPipelineTests(unittest.TestCase):
  def transport(self,request,timeout):
   self.calls.append(request)
   if self.transport_fail:raise TimeoutError('mock timeout')
-  evidence=json.loads(json.loads(request.data)['contents'][0]['parts'][0]['text'])['pregame_evidence']
-  value=report(evidence);value['disagreement_reason']='Offline fixture: explicit disagreement for review'
-  for section in value['sections']:section['evidence_ids']=['scout']
+  evidence=json.loads(json.loads(request.data)['contents'][0]['parts'][0]['text'])
+  value=editorial_response(evidence)
   response=Mock();response.__enter__=Mock(return_value=response);response.__exit__=Mock(return_value=False)
   response.read.return_value=json.dumps({'candidates':[{'finishReason':'STOP','content':{'parts':[{'text':json.dumps(value)}]}}],'modelVersion':'gemini-2.5-flash'}).encode()
   return response
@@ -68,7 +68,7 @@ class ExpertPipelineTests(unittest.TestCase):
   before={p:p.read_bytes() for p in (self.store/'forecasts').rglob('*.json')}
   self.worker();self.assertEqual(len(self.calls),20);self.assertEqual(before,{p:p.read_bytes() for p in (self.store/'forecasts').rglob('*.json')})
   for p,raw in self.input_bytes.items():self.assertEqual(p.read_bytes(),raw)
-  with patch.dict(app.config,{'EXPERT_BETA_ENABLED':True,'EXPERT_BETA_STORE':str(self.store),'EXPERT_PREMIUM_MEMBER_IDS':['1'],'MEMBERSHIP_DATABASE':str(self.root/'members.db'),'TESTING':True}),patch('plug_dashboard.legacy_records',return_value=[]):
+  with patch.dict(app.config,{'EXPERT_BETA_ENABLED':True,'EXPERT_BETA_ALL_FREE':False,'EXPERT_BETA_STORE':str(self.store),'EXPERT_PREMIUM_MEMBER_IDS':['1'],'MEMBERSHIP_DATABASE':str(self.root/'members.db'),'TESTING':True}),patch('plug_dashboard.legacy_records',return_value=[]):
    with app.app_context():
     migrate()
     with db():db().execute("INSERT INTO members(id,email,password_hash) VALUES(1,'premium@test.invalid','unused'),(2,'free@test.invalid','unused')")
@@ -76,7 +76,7 @@ class ExpertPipelineTests(unittest.TestCase):
    for row in approved:
     key=identity(row['scout']);page=client.get('/the-plug/'+key);api=client.get('/api/the-plug/'+key+'/expert')
     self.assertEqual(api.status_code,200 if key in featured else 403)
-    self.assertEqual('PREMIUM_SECRET' in page.text,key in featured)
+    self.assertEqual('Make them earn every yard' in page.text,key in featured)
     self.assertIn('no-store',api.headers['Cache-Control'])
    restricted=next(identity(r['scout']) for r in approved if identity(r['scout']) not in featured)
    for member,code in [(2,403),(1,200)]:
