@@ -1,8 +1,8 @@
 {% extends 'scout4_base.html' %}
-{% block title %}Scout &amp; The Plug | Dynamic Records{% endblock %}
-{% block heading %}Scout &amp; The Plug{% endblock %}
+{% block title %}NFL Pick Records | Trend Findah{% endblock %}
+{% block heading %}NFL Pick Records{% endblock %}
 {% block filter_form %}{% endblock %}
-{% block intro %}<p class="tf-record-intro">One clear record for each system. These results track the dynamically updated picks; original forecasts remain preserved for research.</p>{% endblock %}
+{% block intro %}<p class="tf-record-intro">Track results for Scout, The Plug, and The Expert.</p>{% endblock %}
 {% block data_notes %}{% endblock %}
 {% block content %}
 <div class="tf-dynamic-only">
@@ -16,6 +16,7 @@
   <div class="tf-dynamic-record-grid">
     {% include '_scout_fade_record.html' %}
     {% include '_plug_dynamic_record.html' %}
+    {% include '_expert_record.html' %}
   </div>
   <p class="tf-dynamic-footnote">The Plug ATS record includes the labeled 2026 Weeks 4–8 replay and issued Scout Stats picks. The replay uses recorded schedule spreads. Scout O/U uses the Scout 5.0 retrospective replay for Weeks 6–10 and new issued picks thereafter; reconstructed results were not originally published pregame. Scout ATS follows the existing points-only fade policy.</p>
 </div>

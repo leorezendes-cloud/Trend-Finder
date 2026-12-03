@@ -1,0 +1,21 @@
+{% if expert_tally or expert_record_unavailable %}
+<section class="weekly-dynamic-panel" id="expert-record">
+  <div class="weekly-dynamic-heading">
+    <h2>The Expert’s Record</h2>
+  </div>
+  {% if expert_record_unavailable %}
+  <p>Awaiting record verification.</p>
+  {% else %}
+  <div class="weekly-dynamic-stats">
+    {% for market, tally in expert_tally.items() %}
+    <div>
+      <span>{{ market }} record</span>
+      <strong>{{ tally.Win }}–{{ tally.Loss }}–{{ tally.Push }}</strong>
+      <small>{{ tally.Pending }} pending · {{ tally.Win + tally.Loss + tally.Push + tally.Pending }} selections</small>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="tf-dynamic-footnote">Graded at the lines saved with the last Expert report published before kickoff.</p>
+  {% endif %}
+</section>
+{% endif %}
