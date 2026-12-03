@@ -94,7 +94,22 @@ def state(root, game, *, now):
     return dict(status=status,row=row)
 
 
-def attach(root, item, *, now):
+INVALID_TOTALS = object()
+
+
+def replay_totals():
+    from scout5_totals import load_bundle
+    try:
+        bundle = load_bundle(Path(__file__).resolve().parent / 'scout5_ou_bundle.json')
+        rows = {}
+        for row in bundle.get('replay_history', []):
+            rows.setdefault(row['game_id'], row)
+        return rows
+    except (OSError, ValueError, KeyError, TypeError):
+        return INVALID_TOTALS
+
+
+def attach(root, item, *, now, sources=None, totals=None):
     """Attach current-policy Scout picks; never expose archived Blend picks as live."""
     item.pop('scout_dynamic',None)
     item.pop('scout_current_ats',None)
@@ -123,8 +138,12 @@ def attach(root, item, *, now):
                 outcome = value.get('grades', {}).get('ats', 'Pending')
                 item['scout_current_ats'] = dict(
                     side=side, pick=f'{side} {signed_line:+g}', result=outcome)
-        from forecast_history import official_sources
-        source=official_sources(Path(root)).get(game['game_id']) if not live and value is None else None
+        source = None
+        if not live and value is None:
+            if sources is None:
+                from forecast_history import official_sources
+                sources = official_sources(Path(root))
+            source = sources.get(game['game_id'])
         if source:
             from scout_fade import pick_for_record, grade_pick
             side=pick_for_record(source,root)
@@ -152,11 +171,12 @@ def attach(root, item, *, now):
     # Existing archived Scout O/U fields are obsolete. The new compact replay
     # replaces the public O/U side and grade without touching any ATS fields.
     try:
-        from scout5_totals import load_bundle
-        game=item['scout']['game']
-        bundle=load_bundle(Path(__file__).resolve().parent/'scout5_ou_bundle.json')
-        replay=next((r for r in bundle.get('replay_history',[])
-                     if r['game_id']==game['game_id']),None)
+        game = item['scout']['game']
+        if totals is None:
+            totals = replay_totals()
+        if totals is INVALID_TOTALS:
+            raise ValueError('Scout 5 totals unavailable')
+        replay = totals.get(game['game_id'])
         if replay is not None:
             item.setdefault('saved_picks',{}).setdefault('total',{})['side']=replay['ou_side']
             item.setdefault('locked_quotes',{})['Total']={'line_a':replay['total_quote']['line']}
