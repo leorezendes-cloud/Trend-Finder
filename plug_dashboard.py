@@ -10,9 +10,9 @@ from plug_line_movement import compare_line
 ROOT = Path(__file__).resolve().parent
 
 
-def legacy_records():
+def legacy_records(slate=None):
     from forecast_history import official_sources
-    return list(official_sources(ROOT).values())
+    return list((official_sources(ROOT) if slate is None else official_sources(ROOT, slate=slate)).values())
 
 
 def _completed_games(root):
@@ -86,7 +86,7 @@ def _attach_final(item, scores):
     }
 
 
-def combined_cards(records, render_record, now):
+def combined_cards(records, render_record, now, *, slate=None):
     items = {}
     originals = {}
     from forecast_history import pregame_record
@@ -123,7 +123,9 @@ def combined_cards(records, render_record, now):
         item['expert_locked_quotes'] = approved['scout'].get('quotes', {})
         # The breakdown must open the actual approved Expert version.
         item['url'] = approved_item.get('url', item.get('url'))
-    for record in legacy_records():
+    legacy = legacy_records() if slate is None else legacy_records(slate)
+    versions = {record['version']: record for record in records}
+    for record in legacy:
         historical = instant(record['kickoff_utc']) <= now
         if record['game_id'] in items:
             historical = historical and instant(items[record['game_id']]['scout']['game']['kickoff_utc']) <= now
@@ -149,7 +151,7 @@ def combined_cards(records, render_record, now):
         selections = {'spread':{'side':public_pick,'label':'Pick'},
                       'total':{'side':None,'label':'Pick'}}
         archive_item = items.get(game['game_id'])
-        approved = next((r for r in records if r['version']==record.get('_archive_version')),None)
+        approved = versions.get(record.get('_archive_version'))
         if approved:
             originals[game['game_id']] = approved['scout']
         else:
@@ -225,7 +227,7 @@ def load_schedule():
     return effective_rows(read_csv(path), path, include_scores=False)
 
 
-def weekly_dashboard(records, render_record, now):
+def weekly_dashboard(records, render_record, now, *, include_history=True):
     """Join the authoritative current slate to immutable forecasts by game ID."""
     from site_week import active_slate
     from scout4.shadow import kickoff
@@ -233,10 +235,15 @@ def weekly_dashboard(records, render_record, now):
     import time
     rows = load_schedule()
     active, slate = active_slate(rows, now)
-    future, earlier = combined_cards(records, render_record, now)
+    if records is None:
+        from expert_beta import identity, records_or_fail
+        matchups = None if include_history else [identity({'game': row}) for row in slate]
+        records = records_or_fail(matchups=matchups)
+    future, earlier = combined_cards(records, render_record, now,
+                                     slate=None if include_history else slate)
     by_id = {item['scout']['game']['game_id']:item for item in future+earlier}
     sections = {'games':[], 'underway_games':[], 'completed_games':[], 'awaiting_games':[],
-                'historical_games':[], 'active_slate':active}
+                'historical_games':[], 'active_slate':active, 'show_history':include_history}
     current_ids = {row['game_id'] for row in slate}
     from fan_views import _score_cache
     live = (_score_cache['games'] if not _score_cache.get('stale') and

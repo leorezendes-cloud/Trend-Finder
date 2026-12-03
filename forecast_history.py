@@ -61,7 +61,7 @@ def archive_root(root):
                 ('/var/data/expert_beta' if Path('/var/data').exists() else root/'instance/expert_beta'))
 
 
-def official_sources(root, *, destination=None, now=None):
+def official_sources(root, *, destination=None, now=None, slate=None):
     """One read-only cohort: latest evidenced pre-kickoff publication, else legacy seal.
 
     Development records and late imports cannot replace the historical cohort.
@@ -69,12 +69,22 @@ def official_sources(root, *, destination=None, now=None):
     """
     import json
     from pathlib import Path
-    from expert_beta import Store, clock, instant, canonical
+    from expert_beta import Store, clock, instant, canonical, identity
     from plug_publication import convert
     root=Path(root); destination=Path(destination) if destination else archive_root(root)
     now=now or clock()
     selected={}
-    for path in (root/'data/scout4/blend/predictions').glob('*.json'):
+    folder = root / 'data/scout4/blend/predictions'
+    if slate is None:
+        paths = folder.glob('*.json')
+        archived_records = Store(destination).records()
+    else:
+        matchups = [identity({'game': game}) for game in slate]
+        ids = {game['game_id'] for game in slate}
+        # Match known schedule IDs against filenames before opening any seals.
+        paths = (path for path in folder.glob('*.json') if path.stem in ids)
+        archived_records = Store(destination).records(matchups=matchups)
+    for path in paths:
         raw=path.read_bytes(); record=json.loads(raw)
         if path.stem!=record.get('game_id'):raise ValueError('Forecast filename mismatch')
         pregame_record(record)
@@ -82,7 +92,7 @@ def official_sources(root, *, destination=None, now=None):
         record['_history_digest']=hashlib.sha256(raw).hexdigest()
         selected[record['game_id']]=record
     ranked={}
-    for archived in Store(destination).records():
+    for archived in archived_records:
         if archived.get('kind')!='production_import':continue
         version=archived['version']
         event_path=destination/'publication_events'/(version+'.json')

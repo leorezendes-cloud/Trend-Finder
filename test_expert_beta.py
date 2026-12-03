@@ -76,6 +76,28 @@ class ExpertBetaTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session['member_id']=member;session['member_version']=0
 
+    def test_plug_landing_page_defers_historical_cards(self):
+        old = fixture('DET', 'MIN', historical=True)
+        self.store.append(old, expert=report(old))
+        featured = self.client.get('/the-plug')
+        self.assertEqual(featured.status_code, 200)
+        self.assertIn('/the-plug?history=1', featured.text)
+        self.assertNotIn('game-2025_01_DET_MIN', featured.text)
+        history = self.client.get('/the-plug?history=1')
+        self.assertEqual(history.status_code, 200)
+        self.assertIn('game-2025_01_DET_MIN', history.text)
+
+    def test_active_scope_ignores_unrelated_files_but_checks_active_integrity(self):
+        archive = self.root / 'forecasts'
+        old_dir = archive / '2025/1/DET-MIN'
+        old_dir.mkdir(parents=True)
+        (old_dir / ('a' * 64 + '.json')).write_text('invalid archive')
+        self.assertEqual(self.client.get('/the-plug').status_code, 200)
+        self.assertEqual(self.client.get('/the-plug?history=1').status_code, 503)
+        active_dir = archive / identity(self.games[0])
+        (active_dir / ('b' * 64 + '.json')).write_text('invalid archive')
+        self.assertEqual(self.client.get('/the-plug').status_code, 503)
+
     def test_comparison_uses_reviewed_exact_scout_and_respects_pinned_versions(self):
         from expert_beta import matchup_prediction
         from flask import g
