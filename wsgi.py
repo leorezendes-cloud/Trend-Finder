@@ -18,6 +18,7 @@ def configure_hosted_app(application):
         return
     application.config['HOSTING_CONFIGURED'] = True
     application.config['HOSTED_READ_ONLY_DATA'] = True
+    application.config['HOME_ANALYTICS_DEFERRED'] = True
     hops = int(os.environ.get('TREND_FINDAH_PROXY_HOPS', '0'))
     if not 0 <= hops <= 3:
         raise RuntimeError('TREND_FINDAH_PROXY_HOPS must be between 0 and 3')

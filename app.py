@@ -100,16 +100,35 @@ def home():
     if request.method == 'POST':
         # Preserve bookmarked legacy analysis forms without changing the new home.
         return redirect(url_for('trend_finder'), code=307)
+    from game_center import home_board_context
+    deferred = app.config.get('HOME_ANALYTICS_DEFERRED', False)
+    context = home_board_context()
+    if not deferred:
+        context = {**context, **homepage_analytics_context()}
+    return render_template('home.html', defer_analytics=deferred, **context)
+
+
+def homepage_analytics_context():
     from fan_views import data_freshness
     from active_trends import load_highlights
     from emerging_alerts import home_dog_alert
     from hosted_memory import home_context
-    context = home_context(lambda: dict(active_highlights=load_highlights(),
-        freshness=data_freshness(),emerging_alert=home_dog_alert(Path(__file__).resolve().parent)))
-    from game_center import home_board_context
-    context = dict(context)
-    context.update(home_board_context())
-    return render_template("home.html", **context)
+
+    def build():
+        highlights = load_highlights()
+        return dict(active_highlights=highlights, freshness=data_freshness(),
+                    emerging_alert=None if highlights else home_dog_alert(Path(__file__).resolve().parent))
+
+    return home_context(build)
+
+
+@app.get('/api/home-analytics')
+def home_analytics():
+    if request.method == 'HEAD':
+        return Response(status=200, headers={'Cache-Control': 'no-store'})
+    response = app.make_response(render_template('_home_analytics.html', **homepage_analytics_context()))
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @app.route('/hot-trends')
