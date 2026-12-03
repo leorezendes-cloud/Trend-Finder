@@ -683,6 +683,15 @@ def prediction_results():
     from plug_ats_v5_weekly import published_history, scout_ats_record
     from plug_dashboard import _completed_games
     finals = _completed_games(ROOT)
+    from expert_beta import enabled as expert_enabled, store as expert_store
+    from expert_record import expert_record
+    expert_tally = None
+    expert_record_unavailable = False
+    if expert_enabled():
+        try:
+            expert_tally = expert_record(expert_store().records(), finals, season, record_week)
+        except (OSError, ValueError, KeyError, TypeError):
+            expert_record_unavailable = True
     current_plug_ats = scout_ats_record(finals, season, record_week)
     try:
         plug_picks, plug_seasons = published_history(finals)
@@ -780,4 +789,5 @@ def prediction_results():
                            historical_plug_tally=historical_plug_tally,
                            historical_plug_tallies_by_week=historical_plug_tallies_by_week,
                            plug_combined_record=plug_combined_record,
-                           current_plug_ats=current_plug_ats)
+                           current_plug_ats=current_plug_ats, expert_tally=expert_tally,
+                           expert_record_unavailable=expert_record_unavailable)
