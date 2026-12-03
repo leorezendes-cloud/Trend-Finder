@@ -56,6 +56,32 @@ class InjuryBatchTests(unittest.TestCase):
             scout, self.root, datetime(2026, 11, 27, 2, tzinfo=timezone.utc))
         self.assertFalse(hidden)
 
+    def test_partial_alias_report_reaches_model_without_schedule_cache(self):
+        from datetime import timedelta
+        from expert_matchup_evidence import snapshot
+        from expert_provider import matchup_input
+
+        self.now = datetime.now(timezone.utc) - timedelta(minutes=5)
+        kickoff = self.now + timedelta(hours=4)
+        game = dict(season=2026, week=12, game_id="2026_12_GB_LAR",
+                    away_team="GB", home_team="LAR", kickoff_utc=kickoff.isoformat())
+        def fetch(season, week):
+            return {"season": season, "week": week,
+                    "source_url": "https://www.nfl.com/injuries/league/2026/REG12",
+                    "retrieved_at": self.now.isoformat(), "verified_player_records": False,
+                    "unverified_table_candidates": [
+                        {"team": "LA", "team_label_confidence": "exact_unique_heading",
+                         "verified": False, "players": [
+                             {"name": "Fixture Quarterback", "position": "QB", "game_status": "Out"}]}]}
+        with patch("expert_official_injury_batch.upcoming_games", return_value=[game]):
+            collect(self.schedule, self.root / "data" / "expert_official_observations", self.now, fetch)
+        scout = {"game": game, "cutoff_utc": self.now.isoformat()}
+        context = snapshot(scout, self.root, as_of=self.now + timedelta(minutes=3))
+        personnel = matchup_input(scout, context)["pregame_research"]["personnel"]["teams"]
+        self.assertEqual(personnel["GB"]["injury_status"], "unavailable")
+        self.assertEqual(personnel["LAR"]["injury_status"], "current_with_availability_concerns")
+        self.assertEqual(personnel["LAR"]["key_injuries"][0]["game_status"], "Out")
+
     def test_duplicate_schedule_rejected(self):
         with self.schedule.open("a") as stream:
             stream.write("2026_12_GB_LA,2026,12,REG,2026-11-26,20:00,GB,LA\n")

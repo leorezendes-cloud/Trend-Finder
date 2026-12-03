@@ -120,3 +120,34 @@
   padding-left: 4px;
   padding-right: 4px;
 }
+
+.expert-report .expert-headline {
+  color: #fbbf24;
+  font-size: clamp(1.7rem, 4vw, 2.8rem);
+  line-height: 1.12;
+  max-width: 26ch;
+  margin: 0 0 .6rem;
+}
+.expert-game-info { color: #b8c5d9; }
+.expert-article-body {
+  max-width: 68ch;
+  margin: 1.5rem 0;
+  font-size: 1.075rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.expert-article-body p { margin: 0 0 1em; }
+.expert-report .expert-final-picks {
+  max-width: 68ch;
+  border-top: 1px solid #35445b;
+  margin: 1.5rem 0;
+  padding: 1rem 0 0;
+}
+.expert-final-picks dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .8rem;
+  margin: .6rem 0 0;
+}
+.expert-final-picks dt { color: #b8c5d9; }
+.expert-final-picks dd { margin: .2rem 0 0; font-weight: 700; }

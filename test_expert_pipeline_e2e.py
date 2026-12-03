@@ -10,7 +10,7 @@ from expert_automation import execute_once
 from expert_auto_queue import production_queue
 from expert_beta_cli import draft
 from expert_review_publication import run as publish_reviews
-from test_expert_beta import fixture,report
+from test_expert_beta import fixture,editorial_response
 from membership import migrate,db
 
 class ExpertPipelineTests(unittest.TestCase):
@@ -33,9 +33,8 @@ class ExpertPipelineTests(unittest.TestCase):
  def transport(self,request,timeout):
   self.calls.append(request)
   if self.transport_fail:raise TimeoutError('mock timeout')
-  evidence=json.loads(json.loads(request.data)['contents'][0]['parts'][0]['text'])['pregame_evidence']
-  value=report(evidence);value['disagreement_reason']='Offline fixture: explicit disagreement for review'
-  for section in value['sections']:section['evidence_ids']=['scout']
+  evidence=json.loads(json.loads(request.data)['contents'][0]['parts'][0]['text'])
+  value=editorial_response(evidence)
   response=Mock();response.__enter__=Mock(return_value=response);response.__exit__=Mock(return_value=False)
   response.read.return_value=json.dumps({'candidates':[{'finishReason':'STOP','content':{'parts':[{'text':json.dumps(value)}]}}],'modelVersion':'gemini-2.5-flash'}).encode()
   return response
@@ -76,7 +75,7 @@ class ExpertPipelineTests(unittest.TestCase):
    for row in approved:
     key=identity(row['scout']);page=client.get('/the-plug/'+key);api=client.get('/api/the-plug/'+key+'/expert')
     self.assertEqual(api.status_code,200 if key in featured else 403)
-    self.assertEqual('PREMIUM_SECRET' in page.text,key in featured)
+    self.assertEqual('Make them earn every yard' in page.text,key in featured)
     self.assertIn('no-store',api.headers['Cache-Control'])
    restricted=next(identity(r['scout']) for r in approved if identity(r['scout']) not in featured)
    for member,code in [(2,403),(1,200)]:

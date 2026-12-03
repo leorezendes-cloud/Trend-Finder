@@ -27,7 +27,9 @@ class ExpertMatchupEvidenceTests(unittest.TestCase):
             writer.writerows(entries)
 
     def test_missing_schedule_has_no_fabricated_stats(self):
-        self.assertEqual(snapshot(self.scout, self.root), {})
+        result = snapshot(self.scout, self.root)
+        self.assertNotIn("team_form", result)
+        self.assertEqual(result["personnel"]["teams"]["PHI"]["injury_status"], "unavailable")
 
     def test_only_prior_completed_games_appear(self):
         self._schedule([

@@ -1,0 +1,20 @@
+{% macro editorial_headline(expert, game) %}
+<h2 class="expert-headline">{{ expert.headline }}</h2>
+<p class="expert-game-info">{{ game.away_team }} at {{ game.home_team }} · Week {{ game.week }} · {{ game.kickoff_utc|eastern_time }}</p>
+{% endmacro %}
+
+{% macro editorial_body(expert, game) %}
+<div class="expert-article-body">
+  {% for paragraph in expert.article_body.split('\n\n') %}
+    {% if paragraph|trim %}<p>{{ paragraph|trim }}</p>{% endif %}
+  {% endfor %}
+</div>
+<section class="expert-final-picks" aria-label="The Expert's final picks">
+  <h3>The Expert’s Picks</h3>
+  <dl>
+    <div><dt>ATS</dt><dd>{% if expert.ats_side %}{{ expert.ats_side }} {{ '%+g'|format(expert.ats_line) }}{% else %}Pass{% endif %}</dd></div>
+    <div><dt>Total</dt><dd>{% if expert.total_side %}{{ expert.total_side }} {{ '%g'|format(expert.total_line) }}{% else %}Pass{% endif %}</dd></div>
+    <div><dt>Projected Final</dt><dd>{{ game.away_team }} {{ expert.projected_away_score }} · {{ game.home_team }} {{ expert.projected_home_score }}</dd></div>
+  </dl>
+</section>
+{% endmacro %}

@@ -172,7 +172,9 @@ def _gemini_run(store_path, model, *, daily_limit=2, run_limit=1, execute=False)
 
 # Standard uncached text prices, USD / million tokens, verified 2026-10-22:
 # https://developers.openai.com/api/docs/models/{gpt-4.1-mini,gpt-5-mini,gpt-4o-mini}
-PRICES = {'gpt-4.1-mini': ('0.40', '1.60'), 'gpt-5-mini': ('0.25', '2.00'),
+PRICES = {'gpt-5.4-mini': ('0.75', '4.50'),
+          'gpt-5.4-mini-2026-03-17': ('0.75', '4.50'),
+          'gpt-4.1-mini': ('0.40', '1.60'), 'gpt-5-mini': ('0.25', '2.00'),
           'gpt-4o-mini': ('0.15', '0.60'),
           'gpt-4.1-mini-2025-04-14': ('0.40', '1.60'),
           'gpt-5-mini-2025-08-07': ('0.25', '2.00'),
@@ -224,6 +226,11 @@ def request_reserve(model, body):
     if not input_rate or not output_rate:
         raise ValueError('Positive input/output prices required')
     input_bound = len(canonical(body)) + 1024
+    if body.get('tools'):
+        from expert_provider import SEARCH_CALL_FEE, SEARCH_INPUT_BOUND
+        reserve = ((SEARCH_INPUT_BOUND * input_rate + body['max_output_tokens'] * output_rate)
+                   / Decimal(1000000) + Decimal(SEARCH_CALL_FEE))
+        return reserve.quantize(Decimal('0.000001'), rounding=ROUND_CEILING)
     return (((input_bound * input_rate + body['max_output_tokens'] * output_rate)
              * 2 / Decimal(1000000)).quantize(Decimal('0.000001'), rounding=ROUND_CEILING))
 
@@ -306,6 +313,8 @@ def openai_draft(root, row, records, model, weekly_limit, weekly_requests, daily
     number = len(attempts) + 1
     outcome = folder/(version+('.replacement.outcome.json' if replacement else '.outcome.json'))
     provider = OpenAIProvider(approved=True, model=model)
+    if os.environ.get('TREND_FINDAH_EXPERT_WEB_SEARCH') == '1':
+        provider.web_search = True
     if not provider.api_key or not provider.model:
         raise ValueError('OpenAI credentials/model missing; no request reserved')
     sent = False

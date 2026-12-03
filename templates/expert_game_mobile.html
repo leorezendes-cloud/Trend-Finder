@@ -1,4 +1,9 @@
-{% extends 'expert_base.html' %}{% block content %}{% set s=item.scout %}{% set g=s.game %}<article class="expert-report"><h2>{{ g.away_team }} at {{ g.home_team }}</h2><p>
+{% extends 'expert_base.html' %}{% from '_expert_editorial.html' import editorial_headline, editorial_body %}{% block content %}{% set s=item.scout %}{% set g=s.game %}<article class="expert-report">
+{% if item.expert and item.expert.article_body %}
+{{ editorial_headline(item.expert, g) }}
+{{ editorial_body(item.expert, g) }}
+{% else %}
+<h2>{{ g.away_team }} at {{ g.home_team }}</h2><p>
     <a class="matchup-comparison-link"
        href="{{ url_for('fans.matchup', game_id='%s_%02d_%s_%s'|format(g.season, g.week|int, g.away_team, g.home_team)) }}">
         View Team Comparison
@@ -21,4 +26,5 @@
 
 {% if item.expert %}{% include '_expert_article_sections.html' %}
 {% elif not item.expert_access %}<section class="expert-notice"><h3>Expert analysis</h3><p>Sign in to view this analysis.</p><a href="{{ url_for('membership.login') }}">Sign in</a></section>{% else %}<section class="expert-notice"><h3>The Expert is pending</h3></section>{% endif %}
+{% endif %}
 <a href="/the-plug">← Back to The Plug</a></article>{% endblock %}

@@ -8,6 +8,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from scout4.stats import team_code
+
 
 def _rows(path, *, keep=None, player_names=None):
     """Scan CSV once, retaining only needed rows and compact player identities."""
@@ -128,7 +130,7 @@ def _personnel_context(scout, root, as_of, player_names=None):
 
     for team in (game.get("away_team"), game.get("home_team")):
         personnel_data = row.get("personnel") or {}
-        raw = personnel_data.get(team, {})
+        raw = personnel_data.get(team, personnel_data.get(team_code(team), {}))
         raw = raw if isinstance(raw, dict) else {}
         injuries = raw.get("injury_rows", []) or []
         by_player = {}
@@ -261,6 +263,8 @@ def _personnel_context(scout, root, as_of, player_names=None):
             "expected_quarterback": expected,
             "quarterback_depth_chart": qb_rows,
             "key_injuries": key_injuries[:12],
+            "injury_status": (_injury_status(key_injuries, freshness, "report_status")
+                              if key_injuries else "unavailable"),
             "injury_coverage": ("reported rows only; no listed injury does not establish health"
                                if injuries else "UNKNOWN: no usable injury report rows supplied; no claim of a clean or healthy roster is supported"),
             "depth_chart_updated_at": raw.get("depth_updated_at"),
@@ -277,6 +281,16 @@ def _personnel_context(scout, root, as_of, player_names=None):
         "teams": teams,
     }, sources
 
+
+
+def _injury_status(players, freshness, status_key="game_status"):
+    if freshness == "stale":
+        return "stale"
+    if any(str(p.get(status_key) or "").lower() in {"out", "doubtful", "questionable", "ir", "injured reserve", "pup"}
+           or str(p.get("practice_status") or "").lower() in {"limited", "did not participate", "dnp"}
+           for p in players):
+        return "current_with_availability_concerns"
+    return "current_without_listed_availability_concerns"
 
 
 def _official_injury_context(scout, root, as_of):
@@ -304,8 +318,9 @@ def _official_injury_context(scout, root, as_of):
             if (record.get("game_id") != game_id or record.get("week") != int(game["week"])
                     or record.get("season") != int(game["season"])):
                 continue
-            team = record.get("team")
-            if team not in (game.get("away_team"), game.get("home_team")):
+            team = next((code for code in (game.get("away_team"), game.get("home_team"))
+                         if team_code(code) == team_code(record.get("team"))), None)
+            if team is None:
                 continue
             source_url = record.get("source_url")
             if not isinstance(source_url, str) or not source_url.startswith("https://"):
@@ -322,7 +337,8 @@ def _official_injury_context(scout, root, as_of):
             if not (published <= observed <= as_of and observed < kickoff):
                 continue
             players = record.get("players")
-            if not isinstance(players, list) or not players or len(players) > 60:
+            if (not isinstance(players, list) or len(players) > 60
+                    or (not players and record.get("report_complete") is not True)):
                 continue
             clean = []
             for player in players:
@@ -330,13 +346,17 @@ def _official_injury_context(scout, root, as_of):
                     raise ValueError("Invalid injury player")
                 clean.append({k: player.get(k) for k in (
                     "name", "position", "practice_status", "game_status", "injury")})
+            if record.get("kickoff_utc") and _time(record["kickoff_utc"]) != kickoff:
+                continue
+            freshness = "current" if (as_of-observed).total_seconds() <= 86400 else "stale"
             previous = candidates.get(team)
             if previous is None or observed > previous[0]:
                 candidates[team] = (observed, {
                     "injury_coverage": "official published report; unlisted players not confirmed healthy",
                     "key_injuries": clean[:30],
+                    "injury_status": _injury_status(clean, freshness),
                     "snapshot_observed_at": observed.isoformat(),
-                    "snapshot_freshness": "current" if (as_of-observed).total_seconds() <= 86400 else "stale",
+                    "snapshot_freshness": freshness,
                     "source_published_at": published.isoformat(),
                 }, {"name": "official_injury_" + team,
                     "url": source_url, "observed_at": observed.isoformat(),
@@ -374,23 +394,29 @@ def _observed_injury_context(scout, root, as_of):
                 or record.get("published_at") is not None
                 or record.get("source_url") != f"https://www.nfl.com/injuries/league/{season}/REG{week}"
                 or not observed <= as_of or not observed < kickoff
-                or any(stored_game.get(k) != game.get(k) for k in (
-                    "season", "week", "game_id", "away_team", "home_team"))
+                or any(stored_game.get(k) != game.get(k) for k in ("season", "week", "game_id"))
+                or any(team_code(stored_game.get(k)) != team_code(game.get(k))
+                       for k in ("away_team", "home_team"))
                 or _time(stored_game["kickoff_utc"]) != kickoff
-                or not record["game_preflight"]["structural_preflight_passed"]
+                or not (record["game_preflight"].get("structural_preflight_passed")
+                        or record["game_preflight"].get("eligible_teams"))
                 or record["game_preflight"]["game_id"] != game_id
-                or record["game_preflight"]["teams"] != [game["away_team"], game["home_team"]]):
+                or list(map(team_code, record["game_preflight"]["teams"]))
+                    != [team_code(game["away_team"]), team_code(game["home_team"])]):
             return {}, []
         rows = record["unverified_table_candidates"]
-        if not isinstance(rows, list) or len(rows) != 2:
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 2:
             return {}, []
         result, sources = {}, []
         for team in (game["away_team"], game["home_team"]):
-            matches = [r for r in rows if r.get("team") == team
+            eligible = record["game_preflight"].get("eligible_teams")
+            if eligible is not None and team_code(team) not in map(team_code, eligible):
+                continue
+            matches = [r for r in rows if team_code(r.get("team")) == team_code(team)
                        and r.get("team_label_confidence") == "exact_unique_heading"
                        and r.get("verified") is False]
             if len(matches) != 1:
-                return {}, []
+                continue
             players = matches[0].get("players")
             if not isinstance(players, list) or not 1 <= len(players) <= 60:
                 return {}, []
@@ -402,7 +428,9 @@ def _observed_injury_context(scout, root, as_of):
                     return {}, []
                 clean.append({k: player.get(k) for k in (
                     "name", "position", "practice_status", "game_status", "injury")})
+            freshness = "current" if (as_of-observed).total_seconds() <= 86400 else "stale"
             result[team] = {
+                "injury_status": _injury_status(clean, freshness),
                 "injury_coverage": "Observed official NFL injury page; candidate rows not independently verified; unlisted players not confirmed healthy",
                 "key_injuries": clean[:30],
                 "snapshot_observed_at": observed.isoformat(),
@@ -422,7 +450,9 @@ def _merge_official_injuries(output, scout, root, as_of):
     official, sources = _official_injury_context(scout, root, as_of)
     observed, observed_sources = _observed_injury_context(scout, root, as_of)
     for team, record in observed.items():
-        if team not in official:
+        if (team not in official or (official[team]["snapshot_freshness"] == "stale"
+                                     and record["snapshot_freshness"] == "current")):
+            sources = [source for source in sources if source["name"] != "official_injury_" + team]
             official[team] = record
             sources.extend(source for source in observed_sources
                            if source["name"] == "official_injury_" + team)
@@ -434,13 +464,30 @@ def _merge_official_injuries(output, scout, root, as_of):
     for team, report in official.items():
         existing = teams.setdefault(team, {})
         existing_observed = existing.get("snapshot_observed_at")
-        if existing_observed:
+        if existing_observed and existing.get("key_injuries"):
             try:
                 if _time(existing_observed) > _time(report["snapshot_observed_at"]):
                     continue
             except (TypeError, ValueError):
                 pass
-        existing.update(report)
+        existing.update({key: value for key, value in report.items()
+                         if key not in ("snapshot_observed_at", "snapshot_freshness")})
+        existing["injury_observed_at"] = report["snapshot_observed_at"]
+        existing["injury_freshness"] = report["snapshot_freshness"]
+        expected = existing.get("expected_quarterback")
+        if expected:
+            matches = [p for p in report["key_injuries"]
+                       if _person_key(p["name"]) == _person_key(expected["name"])]
+            if len(matches) == 1 and _injury_status(matches, "current") == "current_with_availability_concerns":
+                status = matches[0]["game_status"]
+                existing["quarterback_situation"] = {
+                    "category": "availability_uncertain", "explain_availability_risk": True,
+                    "reported_player": expected["name"], "reported_status": status,
+                }
+                if status in ("Out", "Doubtful") or report["snapshot_freshness"] == "stale":
+                    existing["expected_quarterback"] = None
+                else:
+                    existing["expected_quarterback"] = {**expected, "status": status}
         existing["official_report_source"] = "official_injury_" + team
         applied_sources.extend(source for source in sources
                                if source["name"] == "official_injury_" + team)
@@ -515,6 +562,9 @@ def _attach_personnel(output, scout, root, as_of, player_names=None):
     if sources:
         output["sources"] = sources
     _merge_official_injuries(output, scout, root, as_of)
+    teams = output.setdefault("personnel", {}).setdefault("teams", {})
+    for name in ("away_team", "home_team"):
+        teams.setdefault(scout["game"][name], {}).setdefault("injury_status", "unavailable")
     output["expert_as_of_utc"] = as_of.isoformat()
     return output
 
@@ -611,7 +661,7 @@ def snapshot(scout, root=None, as_of=None):
         return {}
     schedule_path = root / "nfl_games.csv"
     if not schedule_path.is_file():
-        return {}
+        return _attach_personnel({}, scout, root, decision_time)
     manifest_path = root / "data" / "scout4" / str(season) / "latest.json"
     try:
         schedule = _rows(schedule_path, keep=lambda row: (
@@ -620,7 +670,7 @@ def snapshot(scout, root=None, as_of=None):
             and (away in (row.get("away_team"), row.get("home_team"))
                  or home in (row.get("away_team"), row.get("home_team")))))
     except (OSError, UnicodeError, csv.Error):
-        return {}
+        return _attach_personnel({}, scout, root, decision_time)
     history = []
     for row in schedule:
         if (str(row.get("season")) != str(season) or row.get("game_type") != "REG"

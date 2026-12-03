@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 from expert_beta import expert_prose, generate_draft
-from test_expert_beta import ExpertBetaTests, fixture, report
+from test_expert_beta import ExpertBetaTests, fixture, report, editorial_response
 
 class ExpertEditorialTests(unittest.TestCase):
     setUp=ExpertBetaTests.setUp
@@ -71,16 +71,16 @@ class ExpertEditorialTests(unittest.TestCase):
         self.login(1)
         self.assertEqual(self.client.get('/the-plug').text.count('class="expert-card-picks"'),3)
 
-    def test_future_prompt_allows_disagreement_but_requires_verified_closing_totals(self):
+    def test_future_prompt_allows_an_independent_opinion(self):
         scout=fixture();original=copy.deepcopy(scout);packets=[]
         def provider(packet):
             packets.append(packet)
-            return report(scout)
+            return editorial_response(packet['evidence'])
         with patch('expert_provider.build_opener') as network:
             draft=generate_draft(scout,provider)
         network.assert_not_called();self.assertEqual(scout,original)
         text=packets[0]['instruction']
-        for expected in ['independent', 'without access to Scout or Plug picks', 'injury coverage is unknown']:
+        for expected in ['independent', 'exact supplied teams and sportsbook lines', 'does not establish health']:
             self.assertIn(expected,text)
         self.assertEqual(draft['review_status'],'pending')
         self.assertNotIn('scores', packets[0]['evidence'])

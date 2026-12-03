@@ -1,9 +1,11 @@
+{% from '_expert_editorial.html' import editorial_headline, editorial_body %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Review Expert Report | Trend Findah</title>
 <link rel="stylesheet" href="{{ url_for('static',filename='styles.css') }}">
 <link rel="stylesheet" href="{{ url_for('static',filename='navigation.css') }}">
 <link rel="stylesheet" href="{{ url_for('static',filename='membership.css') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='expert_beta.css') }}?v=editorial">
 {% include '_branding_head.html' %}
 <style>
 .expert-review-page{max-width:930px;margin:24px auto 75px;padding:0 18px;text-align:left}
@@ -20,6 +22,12 @@
 <a href="{{ url_for('expert_review.queue') }}">Back to pending reports</a>
 <h1>{{ item.game.away_team }} @ {{ item.game.home_team }} · Expert Review</h1>
 <p>Week {{ item.game.week }}, {{ item.game.season }} · Kickoff {{ item.game.kickoff_utc }}</p>
+{% if item.report.article_body %}
+<section class="expert-review-panel expert-report">
+{{ editorial_headline(item.report, item.game) }}
+{{ editorial_body(item.report, item.game) }}
+</section>
+{% else %}
 <section class="expert-review-panel">
 <h2>Proposed decisions</h2>
 <p><strong>ATS:</strong> {{ item.report.ats_side or 'Pass' }} · <strong>Total:</strong> {{ item.report.total_side or 'Pass' }}</p>
@@ -36,8 +44,13 @@
 {% endfor %}
 <section class="expert-review-panel"><h2>Counterargument and uncertainty</h2>
 <p>{{ item.report.counterargument }}</p><p>{{ item.report.uncertainty }}</p></section>
+{% endif %}
 <section class="expert-review-panel">
-<h2>Sources to verify</h2>
+<h2>Research and review</h2>
+{% for note in item.report.review_notes or [] %}<p>{{ note }}</p>{% endfor %}
+{% for url in item.report.research_urls or [] %}
+<p><a href="{{ url }}" rel="noopener noreferrer" target="_blank">{{ url }}</a></p>
+{% endfor %}
 <p>Scout snapshot: {{ item.report.scout_sha256 }} · {{ item.report.editorial_as_of or 'No supplemental evidence cutoff' }}</p>
 {% for source in item.scout.sources or [] %}
 <p><strong>Scout: {{ source.name }}</strong> · {{ source.observed_at }}<br><a href="{{ source.url }}" rel="noopener noreferrer" target="_blank">Open Scout evidence</a></p>
@@ -51,7 +64,7 @@
 <p>This publishes the immutable Expert report for this exact Scout forecast. It does not regenerate AI, change model picks, send newsletters, or send email. If two approved free featured games become available, the unapproved weekly newsletter's featured section can update automatically.</p>
 <form method="post" action="{{ url_for('expert_review.approve',version=item.version) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-<label class="expert-review-confirm"><input type="checkbox" name="confirm_review" value="yes" required> I have reviewed the entire report, its key personnel assertions and the cited evidence, and approve publication.</label>
+<label class="expert-review-confirm"><input type="checkbox" name="confirm_review" value="yes" required> I have reviewed the entire report, its key personnel assertions and the supporting evidence, and approve publication.</label>
 <button type="submit">Approve and publish Expert report</button>
 </form>
 </section>

@@ -51,7 +51,8 @@ def validate(record):
     if observed > datetime.now(timezone.utc):
         raise ValueError("Observation cannot be in the future")
     players = record.get("players")
-    if not isinstance(players, list) or not 1 <= len(players) <= 60:
+    if (not isinstance(players, list) or len(players) > 60
+            or (not players and record.get("report_complete") is not True)):
         raise ValueError("Expected 1-60 verified player entries")
     allowed = {"Out", "Doubtful", "Questionable", "None", "Not Reported"}
     clean = []
@@ -71,6 +72,9 @@ def validate(record):
         clean.append(fields)
     result = {key: record[key] for key in (
         "season", "week", "game_id", "team", "source_url", "published_at", "observed_at")}
+    result["kickoff_utc"] = kickoff.isoformat()
+    if record.get("report_complete") is True:
+        result["report_complete"] = True
     result["players"] = clean
     if len(json.dumps(result).encode("utf-8")) > 32768:
         raise ValueError("Compact evidence exceeds 32 KiB")

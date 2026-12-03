@@ -2,9 +2,9 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
-from expert_provider import GeminiProvider
+from expert_provider import GeminiProvider, matchup_input
 from expert_beta import generate_draft
-from test_expert_beta import fixture, report
+from test_expert_beta import fixture, editorial_response
 
 class GeminiTests(unittest.TestCase):
     def opener(self,payload):
@@ -21,7 +21,7 @@ class GeminiTests(unittest.TestCase):
             network.assert_not_called()
 
     def test_structured_draft_provenance_and_no_key_in_url(self):
-        s=fixture();opener=self.opener({'candidates':[{'finishReason':'STOP','content':{'parts':[{'text':'private thought','thought':True},{'text':json.dumps(report(s))}]}}],'modelVersion':'gemini-2.5-flash','usageMetadata':{'totalTokenCount':30}})
+        s=fixture();opener=self.opener({'candidates':[{'finishReason':'STOP','content':{'parts':[{'text':'private thought','thought':True},{'text':json.dumps(editorial_response(matchup_input(s, {})))}]}}],'modelVersion':'gemini-2.5-flash','usageMetadata':{'totalTokenCount':30}})
         with patch('expert_provider.build_opener',return_value=opener):
             result=generate_draft(s,GeminiProvider(api_key='secret',free_tier_confirmed=True))
         req=opener.open.call_args.args[0];body=json.loads(req.data)

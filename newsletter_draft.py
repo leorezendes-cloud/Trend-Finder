@@ -102,6 +102,9 @@ def _expert_newsletter_story(report):
     if not excerpt:
         excerpt = story
 
+    if report.get('decision_policy') == 'independent-editorial-v1':
+        return excerpt
+
     # Preserve the approved football prose. Only append pick status if the
     # excerpt does not already state that market's decision.
     low = excerpt.lower()

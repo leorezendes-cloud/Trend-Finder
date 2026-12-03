@@ -10,7 +10,7 @@ from pathlib import Path
 
 from expert_beta import Store, clock, instant
 from expert_matchup_evidence import snapshot
-from expert_provider import source_facts
+from expert_provider import matchup_input
 from scout4.personnel import _json_rows
 from scout4.stats import team_code
 
@@ -35,9 +35,7 @@ def inspect(store, season, week, game, root=None, now=None):
         return {"status": "past_kickoff", "game": game,
                 "note": "No retrospective evidence refresh or report generation attempted."}
     context = snapshot(scout, root=root, as_of=now)
-    independent = {"game": scout["game"], "quotes": scout.get("quotes", {}),
-                   "editorial_pregame_context": context}
-    facts = source_facts(independent)
+    facts = matchup_input(scout, context)["pregame_research"]
     efficiency = context.get("observed_team_efficiency", {})
     personnel = (context.get("personnel") or {}).get("teams", {})
     # Report source coverage without treating missing injury rows as healthy.
@@ -125,7 +123,8 @@ def inspect(store, season, week, game, root=None, now=None):
         "personnel_source_snapshots": source_snapshots,
         "injury_match_diagnostic": injury_match_diagnostic,
         "personnel_injury_coverage": {
-            team: data.get("injury_coverage") for team, data in personnel.items()},
+            team: {key: data.get(key) for key in ("injury_status", "injury_observed_at",
+                                                "snapshot_observed_at", "official_report_source")} for team, data in personnel.items()},
         "provider_receives_efficiency": bool(facts.get("observed_team_efficiency")),
         "limitations": context.get("limitations", []),
     }
@@ -144,9 +143,10 @@ def main():
     parser.add_argument("--week", type=int, required=True)
     parser.add_argument("--game", required=True, help="AWAY@HOME, e.g. GB@LA")
     parser.add_argument("--root", type=Path, default=None)
+    parser.add_argument("--as-of", type=instant, help="Use only evidence saved by this pregame timestamp")
     args = parser.parse_args()
     print(json.dumps(inspect(args.store, args.season, args.week,
-                             args.game, root=args.root), indent=2))
+                             args.game, root=args.root, now=args.as_of), indent=2))
 
 
 if __name__ == "__main__":

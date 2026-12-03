@@ -29,6 +29,18 @@ def report(s):
             'summary':'PRIVATE_SUMMARY','counterargument':'Fixture opposition','uncertainty':'Fixture missing personnel','betting_assessment':'Not recommended','ats_side':s['game']['away_team'],'total_side':None}
 
 
+def editorial_response(evidence):
+    away = evidence['game']['away_team']
+    return dict(headline='Make them earn every yard',
+                article_body='The visitors can keep this tight if their front holds up.\n\n'
+                             'The total depends on whether either offense can turn drives into touchdowns.',
+                summary='The visitors can keep this tight if their front holds up in the second half.',
+                ats_side=away if away in evidence['spread_by_team'] else None,
+                ats_line=evidence['spread_by_team'].get(away),
+                total_side=None, total_line=evidence['sportsbook_total'],
+                projected_away_score=23, projected_home_score=24)
+
+
 class ExpertBetaTests(unittest.TestCase):
     def setUp(self):
         legacy=patch('plug_dashboard.legacy_records',return_value=[])
@@ -162,7 +174,8 @@ class ExpertBetaTests(unittest.TestCase):
 
     def test_provider_unavailable_and_draft_not_publishable(self):
         with self.assertRaises(RuntimeError):generate_draft(self.games[0])
-        draft=generate_draft(self.games[0],lambda payload:report(self.games[0]))
+        draft=generate_draft(self.games[0],lambda payload: {**editorial_response(payload['evidence']),
+                                                       'provider':'test', 'model':'fixture'})
         self.assertEqual(draft['review_status'],'pending')
         with self.assertRaises(ValueError):self.store.append(self.games[0],expert=draft)
 

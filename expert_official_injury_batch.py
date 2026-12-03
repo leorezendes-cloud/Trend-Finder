@@ -11,6 +11,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from scout4.stats import team_code
+
 from expert_official_injury_collect import fetch_official_injury_page, preflight_game
 
 
@@ -72,7 +74,8 @@ def collect(schedule, destination, now=None, fetch=fetch_official_injury_page):
         audit = preflight_game(page, game, cutoff.isoformat())
         if not audit["structural_preflight_passed"]:
             results.append({"game_id": game["game_id"], "issues": audit["issues"]})
-            continue
+            if not audit.get("eligible_teams"):
+                continue
         observed = datetime.fromisoformat(page["retrieved_at"].replace("Z", "+00:00"))
         if not observed <= cutoff < datetime.fromisoformat(game["kickoff_utc"]):
             continue
@@ -80,8 +83,8 @@ def collect(schedule, destination, now=None, fetch=fetch_official_injury_page):
         folder.mkdir(parents=True, exist_ok=True)
         # A bounded single latest snapshot per game, updated atomically.
         path = folder / (game["game_id"] + ".json")
-        teams = set((game["away_team"], game["home_team"]))
-        selected = [c for c in page["unverified_table_candidates"] if c.get("team") in teams]
+        teams = set(map(team_code, audit.get("eligible_teams", (game["away_team"], game["home_team"]))))
+        selected = [c for c in page["unverified_table_candidates"] if team_code(c.get("team")) in teams]
         record = {"schema": 1, "verified_player_records": False,
                   "publication_time_verified": False, "published_at": None,
                   "source_url": page["source_url"], "observed_at": page["retrieved_at"],

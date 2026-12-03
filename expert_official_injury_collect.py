@@ -15,6 +15,9 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 
+from scout4.stats import team_code
+
+
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -279,7 +282,7 @@ def preflight_game(snapshot, game, as_of):
         issues.append("missing_candidate_tables")
     matched = {}
     for team in teams:
-        candidates = [r for r in rows if isinstance(r, dict) and r.get("team") == team
+        candidates = [r for r in rows if isinstance(r, dict) and team_code(r.get("team")) == team_code(team)
                       and r.get("team_label_confidence") == "exact_unique_heading"
                       and r.get("verified") is False]
         if len(candidates) != 1:
@@ -288,8 +291,11 @@ def preflight_game(snapshot, game, as_of):
             matched[team] = len(candidates[0].get("players", []))
             if not 1 <= matched[team] <= 60:
                 issues.append("invalid_player_count_" + team)
+    game_issues = [issue for issue in issues
+                   if not issue.startswith(("missing_or_ambiguous_team_", "invalid_player_count_"))]
+    eligible = [team for team, count in matched.items() if 1 <= count <= 60] if not game_issues else []
     return {
-        "game_id": game_id, "teams": list(teams),
+        "game_id": game_id, "teams": list(teams), "eligible_teams": eligible,
         "candidate_player_counts": matched,
         "structural_preflight_passed": not issues,
         "issues": issues,
