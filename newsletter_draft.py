@@ -127,6 +127,53 @@ def _expert_newsletter_story(report):
     return excerpt + (' ' + ' '.join(closing) if closing else '')
 
 
+def _standings_for_feature(root, season, now):
+    """Overall regular-season records from saved completed games before draft time.
+
+    Ranks share places on equal winning percentage; no NFL playoff tiebreaker
+    or model strength is implied.
+    """
+    path = Path(root) / 'nfl_games.csv'
+    if not path.is_file():
+        return {}
+    records = {}
+    seen = set()
+    with path.open(newline='', encoding='utf-8-sig') as stream:
+        for row in csv.DictReader(stream):
+            if str(row.get('season')) != str(season) or row.get('game_type') != 'REG':
+                continue
+            teams = (row.get('away_team'), row.get('home_team'))
+            if not all(teams):
+                continue
+            for team in teams:
+                records.setdefault(team, [0, 0, 0])
+            scores = [number(row.get(k)) for k in ('away_score', 'home_score')]
+            try:
+                kickoff = datetime.fromisoformat(row['gameday'] + 'T' + row['gametime']).replace(tzinfo=ET)
+            except (KeyError, ValueError, TypeError):
+                continue
+            game_id = row.get('game_id') or (row['gameday'], *teams)
+            if None in scores or kickoff >= now or game_id in seen:
+                continue
+            seen.add(game_id)
+            for index, team in enumerate(teams):
+                outcome = 2 if scores[0] == scores[1] else (0 if scores[index] > scores[1-index] else 1)
+                records[team][outcome] += 1
+    result = {}
+    for team, (wins, losses, ties) in records.items():
+        games = wins + losses + ties
+        if games:
+            result[team] = {'record': f'{wins}–{losses}–{ties}',
+                            'pct': (wins + ties / 2) / games}
+    for item in result.values():
+        item['rank'] = 1 + sum(other['pct'] > item['pct'] for other in result.values())
+    return result
+
+
+def _feature_record_priority(percentages):
+    return (-min(percentages), -sum(percentages))
+
+
 def _plug_content(now, origin, warnings, max_picks=MAX_PICKS, *, root=None):
     """Newsletter selections come from the same immutable official receipts as The Plug.
 
@@ -264,7 +311,41 @@ def _plug_content(now, origin, warnings, max_picks=MAX_PICKS, *, root=None):
             picks.append((kickoff, f'{label}\nATS: {ats_text} · Total: {ou_text}\n{url}', record['version']))
 
     picks.sort(key=lambda pair: pair[0])
-    expert.sort(key=lambda pair: pair[0])
+    # Prefer a matchup where both teams have strong overall records. Compare
+    # the weaker team's win percentage first, then the pair's combined record.
+    standings_cache = {}
+    def featured_order(pair):
+        parts = pair[1].splitlines()[-1].rstrip('/').split('/')
+        try:
+            season = int(parts[-3])
+            away, home = parts[-1].split('-')
+        except (ValueError, IndexError):
+            return (1, 0, 0, pair[0], pair[1])
+        if season not in standings_cache:
+            standings_cache[season] = _standings_for_feature(root, season, now)
+        standings = standings_cache[season]
+        teams = [standings.get(away), standings.get(home)]
+        if not all(teams):
+            return (1, 0, 0, pair[0], pair[1])
+        percentages = [team['pct'] for team in teams]
+        return (0, *_feature_record_priority(percentages), pair[0], pair[1])
+    expert.sort(key=featured_order)
+    def standings_label(text):
+        parts = text.splitlines()[-1].rstrip('/').split('/')
+        try:
+            season = int(parts[-3])
+            away, home = parts[-1].split('-')
+        except (ValueError, IndexError):
+            return text
+        standings = standings_cache.get(season, {})
+        if away not in standings or home not in standings:
+            return text
+        lines = text.splitlines()
+        lines[0] += (' · Overall record rank: '
+                     + ' / '.join(f"{team} #{standings[team]['rank']} ({standings[team]['record']})"
+                                  for team in (away, home)))
+        return '\n'.join(lines)
+    picks = [(kickoff, standings_label(text), version) for kickoff, text, version in picks]
     selected = picks if max_picks is None else picks[:max_picks]
     return [text for _, text, _ in selected], [text for _, text in expert], [version for _, _, version in selected]
 
@@ -389,7 +470,7 @@ def _weekly_featured_pick(picks, experts, versions, warnings):
     """Pick one approved/public featured Expert matchup, with its matching Scout snapshot.
 
     No claim of highest confidence is made: the existing public featured list has
-    no audited common ranking score. Deterministic ordering is kickoff order;
+    no audited common ranking score. Eligible reports are ordered by overall regular-season record, then kickoff;
     the owner can edit the draft before approval.
     """
     indexed = {}
