@@ -17,7 +17,7 @@ class NewsletterTests(unittest.TestCase):
             self.app=Flask(__name__,instance_path=self.temp.name)
             self.app.add_url_rule('/', 'home',lambda:'public')
             self.app.add_url_rule('/_test/community', endpoint='community.discussion', view_func=lambda: 'public')
-            for endpoint in ['trend_finder','plug_page','trends_page','sunday_page','sunday_results_page','conspiracy_dungeon_page','scout4.teams_page','scout4.players_page','scout4.ratings_page','sunday_scout.sunday_scout_page','fans.fantasy']:
+            for endpoint in ['expert_review.queue','huddle_leaderboard.index','trend_finder','plug_page','trends_page','sunday_page','sunday_results_page','conspiracy_dungeon_page','scout4.teams_page','scout4.players_page','scout4.ratings_page','sunday_scout.sunday_scout_page','fans.fantasy']:
                 self.app.add_url_rule('/'+endpoint,endpoint,lambda:'public')
             self.app.add_url_rule('/matchup/<game_id>','fans.matchup',lambda game_id:'public')
             init_membership(self.app)
@@ -52,6 +52,35 @@ class NewsletterTests(unittest.TestCase):
         token=self.csrf('/newsletter/issues/'+str(issue_id))
         self.assertEqual(self.client.post(f'/newsletter/issues/{issue_id}/approve',data={'csrf_token':token}).status_code,302)
         return issue_id
+
+    def test_owner_can_choose_eligible_feature_without_sending(self):
+        response=self.draft()
+        issue_id=int(response.location.rsplit('/',1)[1])
+        token=self.csrf('/newsletter/issues/'+str(issue_id))
+        choice={'key':'verified-game','label':'BUF @ KC','pick':'Plug: ATS: BUF +3',
+                'content':"BUF @ KC\nPlug: ATS: BUF +3\nExpert: BUF\nThe Expert's Take: Saved approved report.\nhttps://example.com/game",'versions':['v1']}
+        with patch('newsletter.featured_choices',return_value=[choice]):
+            response=self.client.post(f'/newsletter/issues/{issue_id}/featured',
+                data={'csrf_token':token,'featured_game':'verified-game'})
+        self.assertEqual(response.status_code,302)
+        with self.app.app_context():
+            issue=db().execute('SELECT * FROM newsletter_issues WHERE id=?',(issue_id,)).fetchone()
+            sections=json.loads(issue['sections'])
+            self.assertEqual(sections['predictions'],choice['content'])
+            self.assertEqual(sections['trends'],'Notable trends')
+            self.assertEqual(issue['status'],'draft')
+            self.assertEqual(db().execute('SELECT COUNT(*) FROM newsletter_deliveries').fetchone()[0],0)
+        with patch('newsletter.featured_choices',return_value=[]):
+            response=self.client.post(f'/newsletter/issues/{issue_id}/featured',
+                data={'csrf_token':token,'featured_game':'verified-game'})
+        self.assertEqual(response.status_code,409)
+
+    def test_feature_selector_cannot_change_approved_issue(self):
+        issue_id=self.approved_issue()
+        token=self.csrf('/newsletter/issues/'+str(issue_id))
+        response=self.client.post(f'/newsletter/issues/{issue_id}/featured',
+            data={'csrf_token':token,'featured_game':'anything'})
+        self.assertEqual(response.status_code,409)
 
     def provider(self):
         from io import BytesIO

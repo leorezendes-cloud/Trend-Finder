@@ -1,5 +1,6 @@
 """Owner-reviewed newsletters. Startup and page views never send email."""
 import json
+import hashlib
 import os
 import re
 import secrets
@@ -355,10 +356,60 @@ def manage(issue_id=None):
     return render_template('newsletter_manage.html', issues=issues, counts=counts, headings=headings_for_issue(editing) if editing is not None else SECTIONS,error=error,defaults=defaults,editing=editing),400 if error else 200
 
 
+def featured_choices():
+    """Reuse saved approved reports and official picks; never call a provider."""
+    from newsletter_draft import _origin, _plug_content, _weekly_featured_pick
+    warnings = []
+    picks, experts, versions = _plug_content(datetime.now(timezone.utc), _origin(), warnings,
+                                            max_picks=None, root=Path(current_app.root_path))
+    choices = []
+    for expert in experts:
+        block, selected = _weekly_featured_pick(picks, [expert], versions, [])
+        # The helper falls back to Plug-only content when no Expert qualifies.
+        if "expert's take:" not in block.lower():
+            continue
+        url = expert.splitlines()[-1]
+        choices.append({'key': hashlib.sha256(url.encode()).hexdigest(),
+                        'label': block.splitlines()[0], 'pick': block.splitlines()[1],
+                        'content': block, 'versions': selected})
+    return choices
+
+
+@bp.post('/issues/<int:issue_id>/featured')
+def choose_featured(issue_id):
+    require_owner()
+    issue = get_issue(issue_id)
+    if issue['status'] != 'draft' or issue['audience_frozen'] or issue['frequency'] != 'weekly':
+        abort(409, description='Only an editable weekly draft can change its featured matchup.')
+    selected = next((choice for choice in featured_choices()
+                     if choice['key'] == request.form.get('featured_game')), None)
+    if selected is None:
+        abort(409, description='That game is no longer eligible. Reload the draft and choose again.')
+    sections = json.loads(issue['sections'])
+    sections['predictions'] = selected['content']
+    with db():
+        updated = db().execute(
+            "UPDATE newsletter_issues SET sections=? WHERE id=? AND status='draft' "
+            "AND audience_frozen=0 AND sections=?",
+            (json.dumps(sections), issue_id, issue['sections']))
+        if updated.rowcount != 1:
+            abort(409, description='The draft changed. Reload before choosing again.')
+        generated = db().execute('SELECT metadata FROM newsletter_generated WHERE issue_id=?', (issue_id,)).fetchone()
+        if generated:
+            metadata = json.loads(generated['metadata'])
+            metadata['published_forecast_versions'] = selected['versions']
+            metadata['owner_featured_choice'] = selected['key']
+            db().execute('UPDATE newsletter_generated SET metadata=? WHERE issue_id=?',
+                         (json.dumps(metadata), issue_id))
+    flash('Featured matchup saved. Preview the newsletter before approving. No email was sent.')
+    return redirect(url_for('newsletter.issue_page', issue_id=issue_id))
+
+
 @bp.get('/issues/<int:issue_id>')
 def issue_page(issue_id):
     require_owner()
     issue = get_issue(issue_id)
+    choices = featured_choices() if issue['status'] == 'draft' and not issue['audience_frozen'] and issue['frequency'] == 'weekly' else []
     counts = {row['state']:row['n'] for row in db().execute('SELECT state,COUNT(*) n FROM newsletter_deliveries WHERE issue_id=? GROUP BY state', (issue_id,))}
     metadata = db().execute('SELECT metadata FROM newsletter_generated WHERE issue_id=?',(issue_id,)).fetchone()
     if issue['audience_frozen']:
@@ -373,7 +424,7 @@ def issue_page(issue_id):
             "SELECT COUNT(*) FROM members WHERE newsletter_opt_in=1 "
             "AND newsletter_frequency IN (?,?)", (issue['frequency'], 'weekly')
         ).fetchone()[0]
-    return render_template('newsletter_issue.html',issue=issue,sections=json.loads(issue['sections']),headings=headings_for_issue(issue),counts=counts,sendable=sendable,generated=json.loads(metadata['metadata']) if metadata else None)
+    return render_template('newsletter_issue.html',issue=issue,sections=json.loads(issue['sections']),headings=headings_for_issue(issue),counts=counts,sendable=sendable,generated=json.loads(metadata['metadata']) if metadata else None, featured_choices=choices)
 
 
 @bp.get('/results/<int:year>/<int:month>')
