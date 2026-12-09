@@ -44,6 +44,24 @@
 <p class="issue-help">Automatically prepared from saved evidence at {{ generated.generated_at }}. Review claims and timing before approval.</p>
 {% for warning in generated.warnings %}<p class="issue-help" role="status">{{ warning }}</p>{% endfor %}
 {% endif %}
+{% if issue.status == 'draft' and issue.frequency == 'weekly' and not issue.audience_frozen %}
+<section class="issue-controls" aria-labelledby="featured-selector-title">
+<h2 id="featured-selector-title">Choose your featured matchup</h2>
+<p class="issue-help">Eligible games have approved Expert analysis and a published Plug pick. Team records and overall record ranks are shown when available.</p>
+{% if featured_choices %}
+<form method="post" action="{{ url_for('newsletter.choose_featured', issue_id=issue.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label for="featured-game">Featured game</label>
+<select id="featured-game" name="featured_game" required style="width:100%;max-width:100%;margin:10px 0;padding:10px">
+<option value="">Choose an eligible matchup…</option>
+{% for choice in featured_choices %}<option value="{{ choice.key }}">{{ choice.label }} · {{ choice.pick }}</option>{% endfor %}
+</select>
+<button type="submit">Save featured matchup</button>
+</form>
+<p class="issue-help">This replaces only the featured section of this draft. Preview it before approval; saving does not send email.</p>
+{% else %}<p>No eligible games are available right now. Approve an Expert report for a game with a Plug pick, then reload.</p>{% endif %}
+</section>
+{% endif %}
 <nav class="issue-actions" aria-label="Newsletter actions">
 {% if issue.status=='draft' %}<a href="{{ url_for('newsletter.manage',issue_id=issue.id) }}">Edit draft</a>{% endif %}
 <a href="{{ url_for('newsletter.preview',issue_id=issue.id) }}" target="_blank" rel="noopener">Preview email</a>
