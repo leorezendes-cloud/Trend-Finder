@@ -7,6 +7,36 @@ from hosted_memory import install_memory_gate
 
 
 class HostedMemoryTests(unittest.TestCase):
+    def test_saved_expert_review_reads_do_not_wait_for_analytics(self):
+        from flask import Blueprint, abort
+        app = Flask(__name__)
+        review = Blueprint('expert_review', __name__, url_prefix='/owner/expert')
+        @review.before_request
+        def owner_only():
+            from flask import request
+            if request.headers.get('X-Test-Owner') != 'yes':
+                abort(403)
+        @review.get('/')
+        def queue(): return 'saved queue'
+        @review.get('/<version>')
+        def detail(version): return 'saved report'
+        @review.post('/<version>/approve')
+        def approve(version): return 'published'
+        app.register_blueprint(review)
+        install_memory_gate(app)
+        gate = app.extensions['hosted_analytics_gate']
+        self.assertTrue(gate.acquire(blocking=False))
+        try:
+            with app.test_client() as client:
+                for path in ('/owner/expert/', '/owner/expert/abc'):
+                    self.assertEqual(client.get(path).status_code, 403)
+                    self.assertEqual(client.get(path, headers={'X-Test-Owner': 'yes'}).status_code, 200)
+                self.assertEqual(client.post('/owner/expert/abc/approve',
+                    headers={'X-Test-Owner': 'yes'}).status_code, 503)
+            self.assertFalse(gate.acquire(blocking=False))
+        finally:
+            gate.release()
+
     def test_health_remains_available_and_reports_do_not_overlap(self):
         app = Flask(__name__)
         entered, release = threading.Event(), threading.Event()
