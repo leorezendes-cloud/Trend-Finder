@@ -68,6 +68,12 @@ def install_memory_gate(application):
         if (request.endpoint is None or request.endpoint in ('health', 'static')
                 or request.blueprint in ('membership', 'newsletter', 'member_picks', 'community', 'huddle_leagues', 'huddle_leaderboard')):
             return
+        if (request.method in ('GET', 'HEAD')
+                and request.endpoint in ('expert_review.queue', 'expert_review.detail')):
+            # These owner-only views validate and render saved JSON reports;
+            # they do not run models, refresh data, or publish forecasts.
+            # Blueprint authentication still runs. Publication POSTs stay gated.
+            return
         if request.endpoint == 'sunday_page' and request.method == 'GET':
             from historical_window_cache import cached_context
             context = cached_context()
