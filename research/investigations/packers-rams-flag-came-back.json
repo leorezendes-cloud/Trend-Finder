@@ -1,0 +1,42 @@
+{
+  "slug": "packers-rams-flag-came-back",
+  "title": "The Flag That Came Back",
+  "date": "2026-11-25",
+  "season": 2026,
+  "teams": "Packers · Rams",
+  "categories": [
+    "calls"
+  ],
+  "summary": "Replay took a Rams touchdown off the board and brought a declined defensive holding penalty back into play. Los Angeles got the ball at the 1, and Blake Corum scored on the next snap.",
+  "evidence": "Documented",
+  "featured": true,
+  "preview": "How long did Green Bay get to enjoy that replay ruling?",
+  "reviewed": "2026-12-16",
+  "timeline": [
+    {
+      "label": "Touchdown on the field",
+      "text": "Matthew Stafford found Konata Mumpfield for an apparent two-yard touchdown. The Rams declined the defensive holding penalty against Green Bay."
+    },
+    {
+      "label": "Replay reversal",
+      "text": "The touchdown was overturned. Officials enforced the original holding penalty, putting the ball at the 1."
+    },
+    {
+      "label": "Next snap",
+      "text": "Corum scored from the 1 to break a 13–13 tie. Los Angeles won 26–13."
+    }
+  ],
+  "unusual": "Green Bay won the replay ruling, and the Rams still began the next play a yard from the end zone.",
+  "explanations": "The touchdown ruling was the reason Los Angeles declined the hold. When replay reversed that ruling, Los Angeles could take the original penalty.",
+  "questions": [
+    "How differently does the sequence look if you see the holding flag before watching the replay?"
+  ],
+  "sources": [
+    {
+      "label": "Packers–Rams play-by-play",
+      "url": "https://nflmeta.org/games/22935?team=LAR",
+      "kind": "Play-by-play",
+      "checked": "2026-12-16"
+    }
+  ]
+}

@@ -1,5 +1,33 @@
 [
   {
+    "slug": "chiefs-bengals-under-49-5",
+    "title": "The Under Needed 11 Seconds",
+    "date": "2026-12-13",
+    "season": 2026,
+    "teams": "Chiefs · Bengals",
+    "categories": [
+      "bad-beats"
+    ],
+    "summary": "Cincinnati led Kansas City 23–20 with 11 seconds left. Dexter Lawrence II strip-sacked Patrick Mahomes and recovered the ball in the end zone with two seconds left. The extra point made it 30–20 and sank Under 49.5.",
+    "evidence": "Documented",
+    "featured": true,
+    "preview": "The Under survived the defensive touchdown by half a point. It lost on the extra point."
+  },
+  {
+    "slug": "packers-rams-flag-came-back",
+    "title": "The Flag That Came Back",
+    "date": "2026-11-25",
+    "season": 2026,
+    "teams": "Packers · Rams",
+    "categories": [
+      "calls"
+    ],
+    "summary": "Replay took a Rams touchdown off the board and brought a declined defensive holding penalty back into play. Los Angeles got the ball at the 1, and Blake Corum scored on the next snap.",
+    "evidence": "Documented",
+    "featured": true,
+    "preview": "How long did Green Bay get to enjoy that replay ruling?"
+  },
+  {
     "slug": "jacksonville-job",
     "title": "The Jacksonville Job: a touchdown that wasn't",
     "date": "2026-11-22",
