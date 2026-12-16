@@ -1,0 +1,55 @@
+{
+  "slug": "chiefs-bengals-under-49-5",
+  "title": "The Under Needed 11 Seconds",
+  "date": "2026-12-13",
+  "season": 2026,
+  "teams": "Chiefs · Bengals",
+  "categories": [
+    "bad-beats"
+  ],
+  "summary": "Cincinnati led Kansas City 23–20 with 11 seconds left. Dexter Lawrence II strip-sacked Patrick Mahomes and recovered the ball in the end zone with two seconds left. The extra point made it 30–20 and sank Under 49.5.",
+  "evidence": "Documented",
+  "featured": true,
+  "preview": "The Under survived the defensive touchdown by half a point. It lost on the extra point.",
+  "reviewed": "2026-12-16",
+  "timeline": [
+    {
+      "label": "11 seconds left",
+      "text": "Kansas City got the ball back trailing 23–20. A field goal would have tied it at 23."
+    },
+    {
+      "label": "2 seconds left",
+      "text": "Lawrence stripped Mahomes and recovered in the end zone. The touchdown brought the combined score to 49."
+    },
+    {
+      "label": "The extra point",
+      "text": "Evan McPherson’s kick put the Bengals up 30–20 and brought the total to 50."
+    }
+  ],
+  "unusual": "If you had Under 49.5, the strip-sack touchdown still left you ahead by half a point. The clock stopped with two seconds left, and the PAT did the damage.",
+  "explanations": "The Chiefs needed points in the final seconds. The turnover turned that last possession into a Cincinnati touchdown and a kick.",
+  "questions": [
+    "The grading here applies to Under 49.5. Under 50 would have pushed."
+  ],
+  "betting": {
+    "market": "Total",
+    "line": "Chiefs–Bengals Under 49.5",
+    "provenance": "LineSmart lists 49.5 at DraftKings, FanDuel and Hard Rock.",
+    "outcome": "30 + 20 = 50. Under 49.5 loses by half a point.",
+    "caution": "Check the line on your ticket. A half-point changes the result."
+  },
+  "sources": [
+    {
+      "label": "Kansas City Chiefs game center",
+      "url": "https://www.chiefs.com/game-day/2026/reg-week14/chiefs-at-bengals/",
+      "kind": "Team game center",
+      "checked": "2026-12-16"
+    },
+    {
+      "label": "LineSmart sportsbook totals",
+      "url": "https://linesmart.app/nfl/games/kansas-city-chiefs-at-cincinnati-bengals-2026-12-13/",
+      "kind": "Market record",
+      "checked": "2026-12-16"
+    }
+  ]
+}
