@@ -1,0 +1,67 @@
+{
+  "slug": "chargers-blocked-field-goal-cover",
+  "title": "The Field Goal That Flipped Two Tickets",
+  "date": "2026-12-17",
+  "season": 2026,
+  "teams": "49ers · Chargers",
+  "categories": [
+    "bad-beats"
+  ],
+  "summary": "San Francisco led 31–15 with under two minutes left. Avery Smith blocked Eddy Piñeiro’s 40-yard field goal, and Donte Jackson returned it 54 yards for a Chargers touchdown. The 31–21 finish gave Los Angeles the cover at +10.5 and sent the total Over 50.5.",
+  "evidence": "Documented",
+  "featured": true,
+  "preview": "The 49ers lined up to add three. The Chargers took it back for six.",
+  "reviewed": "2026-12-17",
+  "timeline": [
+    {
+      "label": "Under two minutes left",
+      "text": "San Francisco led 31–15. The 49ers were covering −10.5 and there were 46 combined points."
+    },
+    {
+      "label": "The blocked kick",
+      "text": "Avery Smith blocked Piñeiro’s 40-yard attempt. Donte Jackson picked it up and took it 54 yards for a touchdown."
+    },
+    {
+      "label": "Final score",
+      "text": "The Chargers missed the two-point try. San Francisco won 31–21, a 10-point margin with 52 combined points."
+    }
+  ],
+  "unusual": "Even a made field goal would have left Under 50.5 ahead, with 49 combined points. The Chargers’ return added six instead of three and flipped both markets on one play.",
+  "explanations": "A late special-teams touchdown changed both the margin and the combined score after San Francisco had built a comfortable lead.",
+  "questions": [
+    "Which spread was on your ticket? At San Francisco −10, the final margin would have been a push."
+  ],
+  "betting": {
+    "market": "Spread and total",
+    "line": "49ers −10.5 · Under 50.5",
+    "provenance": "Niners Nation reported FanDuel’s pregame spread of San Francisco −10.5 and a total of 50.5.",
+    "outcome": "San Francisco won by 10, so Chargers +10.5 covered by half a point. The 52 combined points beat Under 50.5 by 1.5 points.",
+    "caution": "The grading applies to those documented lines."
+  },
+  "sources": [
+    {
+      "label": "SB Nation final score and recap",
+      "url": "https://www.sbnation.com/nfl/1140130/nfl-playoff-picture-49ers-win-nfc-standings-number-one-seed",
+      "kind": "Game recap",
+      "checked": "2026-12-17"
+    },
+    {
+      "label": "Fourth-quarter scoring summary",
+      "url": "https://www.reddit.com/r/FortyNiners/comments/1ynhu1g/game_thread_san_francisco_49ers_los_angeles/",
+      "kind": "Scoring log",
+      "checked": "2026-12-17"
+    },
+    {
+      "label": "Video of the blocked kick and return",
+      "url": "https://www.reddit.com/r/nfl/comments/1ynmgya/highlight_chargers_block_a_fg_and_run_it_back_for/",
+      "kind": "Broadcast clip",
+      "checked": "2026-12-17"
+    },
+    {
+      "label": "Niners Nation pregame spread and total",
+      "url": "https://www.ninersnation.com/san-francisco-49ers-game-information/167383/49ers-vs-chargers-how-to-watch-game-time-and-betting-odds",
+      "kind": "Pregame market",
+      "checked": "2026-12-17"
+    }
+  ]
+}
