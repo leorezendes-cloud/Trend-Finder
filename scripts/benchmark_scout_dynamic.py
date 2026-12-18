@@ -42,7 +42,8 @@ def run():
         p.write_text(json.dumps(m))
         with patch.dict(os.environ,{'TREND_FINDAH_AUTO_MODEL_CONFIG':str(root/'automatic_model.json'),
              'TREND_FINDAH_SCOUT_DYNAMIC_RESEARCH':'1','TREND_FINDAH_SCOUT_DYNAMIC_PUBLIC':'0'}), \
-             patch.object(shadow,'datetime',FixedClock):
+             patch.object(shadow,'datetime',FixedClock), \
+             patch('scout5_totals.projected_total',return_value=44.0):
             generated=blend.run(root,now=NOW)
             assert generated['saved']==14,generated
             for _ in range(3):
@@ -56,6 +57,6 @@ def run():
             fixture_store_bytes=sum(p.stat().st_size for p in files),
             free_disk_bytes=shutil.disk_usage(root).free,
             largest_single_revision_file_bytes=max(p.stat().st_size for p in files),
-            measured_environment=sys.platform,production_measurement=False),sort_keys=True))
+            measured_environment=sys.platform,production_measurement=False,scout5_totals_fixture_stub=True),sort_keys=True))
 
 if __name__=='__main__':run()

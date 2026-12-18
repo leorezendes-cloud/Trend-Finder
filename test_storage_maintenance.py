@@ -148,7 +148,9 @@ class ArchiveStorageTests(unittest.TestCase):
             self.assertEqual(result['state'],'not_due')
             run.assert_not_called()
 
-    def test_primary_collector_still_saves_readable_raw_files_and_original_hashes(self):
+    @patch.dict('os.environ', {'TREND_FINDAH_ARCHIVE_MARKET_EVIDENCE': '1'})
+    @patch('collect_ats_handle.archive_evidence', return_value=True)
+    def test_primary_collector_still_saves_readable_raw_files_and_original_hashes(self, _reserve):
         import csv
         import io
         import collect_ats_handle
@@ -173,7 +175,9 @@ class ArchiveStorageTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(raw).hexdigest(),capture['sha256'])
             self.assertEqual((root/'ats_handle_snapshots.csv').read_bytes(),before)
 
-    def test_backup_keeps_distinct_capture_timestamps_with_shared_raw_bytes(self):
+    @patch.dict('os.environ', {'TREND_FINDAH_ARCHIVE_MARKET_EVIDENCE': '1'})
+    @patch('odds_backup.archive_evidence', return_value=True)
+    def test_backup_keeps_distinct_capture_timestamps_with_shared_raw_bytes(self, _reserve):
         import csv
         from datetime import timedelta
         import odds_backup

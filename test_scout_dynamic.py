@@ -36,6 +36,8 @@ class ScoutDynamicTests(unittest.TestCase):
         self.stack=ExitStack();self.addCleanup(self.stack.close)
         self.stack.enter_context(patch.dict('os.environ',{
             'TREND_FINDAH_SCOUT_DYNAMIC_RESEARCH':'1','TREND_FINDAH_SCOUT_DYNAMIC_PUBLIC':'0'}))
+        # Synthetic 2030 schedule has no released Scout 5 ratings bundle.
+        self.stack.enter_context(patch('scout5_totals.projected_total', return_value=44.0))
         self.market=self.stack.enter_context(patch('scout_dynamic.markets',side_effect=lambda *a:self.quotes))
 
     def cycle(self,at=None):
@@ -60,8 +62,8 @@ class ScoutDynamicTests(unittest.TestCase):
         row=journal(self.root,GID)[-1];original=json.loads(self.seed_bytes)
         self.assertEqual(row['projection']['away_margin'],original['components']['Blend']['away_margin'])
         self.assertEqual(row['ats_side'],original['components']['Blend']['pick'])
-        self.assertAlmostEqual(row['totals']['total'],original['totals']['prediction']['total'])
-        self.assertEqual(row['ou_side'],original['totals']['prediction']['lean'])
+        self.assertEqual(row['totals']['total'],44.0)
+        self.assertEqual(row['ou_side'],'Under')
         self.assertEqual(row['model_family'],'Scout 4.0')
         self.assertEqual(row['scout_scoring']['model_family'],'Scout 4.0')
         for path,raw in before.items():self.assertEqual(path.read_bytes(),raw,str(path))
@@ -120,14 +122,12 @@ class ScoutDynamicTests(unittest.TestCase):
         attach(self.root,obj,now=self.now)
         self.assertNotIn('scout_current_ats',obj)
 
-    def test_totals_follow_unchanged_market_anchored_formula(self):
+    def test_totals_use_independent_scout5_projection_against_current_line(self):
         self.cycle();first=journal(self.root,GID)[-1]
         self.quotes['Total']['line']=20;self.now+=timedelta(minutes=15);self.cycle()
         last=journal(self.root,GID)[-1]
-        from scout4.totals import predict
-        expected=predict(self.config['totals_candidate']['model'],last['total_features'],20)
-        self.assertEqual(last['totals']['total'],expected['total'])
-        self.assertTrue(last['totals']['market_anchored'])
+        self.assertEqual(last['totals']['total'],44.0)
+        self.assertFalse(last['totals']['market_anchored'])
         self.assertNotEqual(last['ou_side'],first['ou_side'])
         self.assertEqual(last['projection'],first['projection'])
 
@@ -187,12 +187,19 @@ class ScoutDynamicTests(unittest.TestCase):
 
     def test_publication_needs_gate_fresh_issuance_and_kickoff_receipt(self):
         self.cycle();obj=self.item();original=copy.deepcopy(obj)
-        attach(self.root,obj,now=NOW);self.assertEqual(obj,original)
+        attach(self.root,obj,now=NOW)
+        self.assertNotIn('scout_dynamic',obj)
+        self.assertNotIn('scout_current_ats',obj)
+        self.assertEqual(obj['saved_picks']['spread'],original['saved_picks']['spread'])
+        self.assertIsNone(obj['saved_picks']['total']['side'])
         self.activate();obj=self.item();attach(self.root,obj,now=NOW)
         self.assertEqual(obj['scout_dynamic']['status'],'review')
         self.cycle();obj=self.item();attach(self.root,obj,now=NOW)
         self.assertEqual(obj['scout_dynamic']['status'],'pregame')
-        for key,value in original.items():self.assertEqual(obj[key],value,key)
+        for key,value in original.items():
+            if key not in ('saved_picks','locked_quotes'): self.assertEqual(obj[key],value,key)
+        self.assertEqual(obj['saved_picks']['spread'],original['saved_picks']['spread'])
+        self.assertEqual(obj['locked_quotes']['original'],'unchanged')
         attach(self.root,obj,now=self.kick);self.assertEqual(obj['scout_dynamic']['status'],'review')
         finalize(self.root,GID,now=self.kick)
         obj=self.item();obj['final_score']={'away':20,'home':24};attach(self.root,obj,now=self.kick)
@@ -252,7 +259,7 @@ class ScoutDynamicTests(unittest.TestCase):
     def test_no_worker_or_public_change_by_default(self):
         with patch.dict('os.environ',{'TREND_FINDAH_SCOUT_DYNAMIC_RESEARCH':'0','TREND_FINDAH_SCOUT_DYNAMIC_PUBLIC':'0'}):
             self.assertEqual(self.cycle(),{'state':'disabled'})
-            self.assertEqual(records(self.root,{},2030,4),{})
+            self.assertEqual(records(self.root,{},2030,4)['scout_dynamic_records'],[])
 
     def test_public_templates_display_same_saved_revision_without_model_execution(self):
         from app import app
@@ -341,7 +348,8 @@ class ScoutDynamicTests(unittest.TestCase):
             self.assertEqual(context['scout_dynamic_records'][0]['revision'],2)
             pinned=render_template('_comparison_prediction.html',prediction_item=obj,
                                   use_results_forecast=True,forecast=json.loads(self.seed_bytes),game=g)
-            self.assertNotIn('Current Scout prediction',pinned)
+            self.assertIn('Current Scout prediction',pinned)
+            self.assertIn('NE +20',pinned)  # Archived forecast cannot override current verified picks.
 
     def test_readiness_requires_current_validated_worker_and_closing(self):
         from scout_dynamic_cli import check
