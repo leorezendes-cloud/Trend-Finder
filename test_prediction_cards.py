@@ -76,13 +76,17 @@ class PredictionCardTests(unittest.TestCase):
         with app.test_request_context('/'):
             g.member = None
             item = self.card()
+            item['scout_current_ats'] = dict(pick='HOU +3', result='Pending')
+            item['scout_dynamic'] = dict(status='pregame', row=dict(
+                away_team='HOU',home_team='JAX',projection=dict(away_points=24,home_points=21),
+                ou_side='Under',total_quote=dict(line=45)))
             game = dict(self.scout['game'], away_score='', home_score='')
             html = render_template('matchup.html', game=game, prediction_item=item,
                 forecast=None, teams=[], season=2026, week=1, manifest={},
                 inline_picks=[], is_final=False, box_score=None)
         left, right = html.split('<section class="prediction-expert-panel">')
         self.assertIn('HOU +3', left)
-        self.assertIn('HOU by 3.0 points', left)
+        self.assertIn('Scout projection: HOU 24.0', left)
         self.assertIn('Under 45', left)
         self.assertIn('JAX -3', right)
         self.assertIn('Over 45', right)
@@ -101,10 +105,11 @@ class PredictionCardTests(unittest.TestCase):
                     forecast=forecast, teams=[], season=2026, week=1, manifest={},
                     inline_picks=[], is_final=False, box_score=None)
             html = render()
-            self.assertIn('JAX -3', html)
-            self.assertIn('Under 51.5', html)
+            self.assertIn('Current Scout selections pending verified issuance', html)
+            self.assertNotIn('Under 51.5', html)
+            self.assertNotIn('JAX -3', html)
             forecast['totals'] = None
-            self.assertIn('<strong>Over/Under:</strong> Forecast pending', render())
+            self.assertIn('Current Scout selections pending verified issuance', render())
 
     def test_public_beta_preserves_approved_access_without_exposing_missing_reports(self):
         with app.test_request_context('/'):
@@ -160,7 +165,7 @@ class PredictionCardTests(unittest.TestCase):
             detail = (root / name).read_text()
             self.assertIn("{% include '_scout_dynamic.html' %}", detail)
             self.assertIn("{% include '_plug_dynamic_official.html' %}", detail)
-            self.assertIn('Archived Scout forecast and research', detail)
+            self.assertNotIn('Archived Scout forecast and research', detail)
             self.assertIn('Current Scout selection pending verified issuance.', detail)
             self.assertIn('Current Plug selections pending verified issuance.', detail)
             self.assertNotIn("The Plug's Picks", detail)

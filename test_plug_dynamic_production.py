@@ -87,7 +87,9 @@ class ProductionIntegration(unittest.TestCase):
             card=item();self.assertFalse(apply(root,card,as_of_utc=AT))
             self.assertTrue(card['plug_dynamic_review'])
             self.assertEqual(card['plug_ou_pick'],None)
-            self.assertTrue(record_context(root,{},2026,8)['dynamic_record_review'])
+            ctx=record_context(root,{},2026,8,as_of_utc=AT)
+            self.assertEqual(ctx['dynamic_record_rows'],[])
+            self.assertEqual(ctx['dynamic_record_errors'],[GID])  # Missing activation is reported per game.
             activate(root)
             path=Path(root)/'plug_dynamic_official/activation.json'
             obj=json.loads(path.read_text());obj['activated_at_utc']='2026-10-30T00:00:00+00:00'
@@ -286,7 +288,7 @@ class RenderedIntegration(unittest.TestCase):
                 self.assertIn('Under 48.5',html)
                 self.assertNotIn('version=original',context['games'][0]['url'])
                 detail=render_template('_plug_dynamic_official.html',item=obj)
-                self.assertIn('BAL -7.5',detail)
+                self.assertNotIn('ATS:</strong>',detail)  # Scout-stats ATS is rendered separately.
                 self.assertIn('Under 48.5',detail)
             stack.enter_context(patch('weekly_results.load_games',return_value={GID:game}))
             stack.enter_context(patch('forecast_history.official_sources',return_value={}))
@@ -313,7 +315,7 @@ class RenderedIntegration(unittest.TestCase):
                 picks,_,_=_plug_content(instant(AT),'https://trendfindah.com',[],root=root)
             self.assertIn('ATS: BAL -7.5',picks[0])
             self.assertEqual(len(picks[0].splitlines()),3)
-            self.assertIn('Total: Under 48.5',picks[0])
+            self.assertIn('Total: No pick',picks[0])  # No effective weekly O/U receipt in this fixture.
 
     def test_current_detail_uses_canonical_final_even_without_archived_expert_grade(self):
         from app import app
@@ -341,4 +343,5 @@ class RenderedIntegration(unittest.TestCase):
                 with app.test_request_context('/the-plug/2026/8/BAL-PIT?version=original'):
                     pinned=public_record(record,True)
                     self.assertNotIn('plug_dynamic_official',pinned)
-                    self.assertEqual(pinned['saved_picks'],detail['saved_picks'])
+                    self.assertEqual(pinned['saved_picks'],{key: scout[key] for key in ('spread','total')})
+                    self.assertIsNone(detail['saved_picks']['total']['side'])

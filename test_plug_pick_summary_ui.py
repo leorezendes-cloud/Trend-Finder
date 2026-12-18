@@ -8,48 +8,47 @@ TEMPLATE=Path(__file__).resolve().parent/'templates/expert_dashboard.html'
 
 def render_status(*,ats='stay_away',ou='stay_away',ats_side='CIN',ats_line=-2,ou_pick='Over 49'):
     text=TEMPLATE.read_text()
-    start=text.index('{% set ats_decision =')
-    end=text.index('</div>',start)+len('</div>')
+    start=text.index('<div class="plug-pick-summary"')
+    end=text.index('<section class="plug-market-context">', start)
     fragment=text[start:end]
-    game=dict(away_team='CIN',home_team='BAL')
-    ats_decision=dict(side=ats_side,away_line=ats_line) if ats=='selected' else None
-    item=dict(plug_ats_status=ats,plug_ats_decision=ats_decision,
-              plug_ou_status=ou,plug_ou_pick=ou_pick if ou=='selected' else None,
-              plug_ou_review=False,upcoming=True)
-    return Environment(autoescape=True,undefined=StrictUndefined,loader=FileSystemLoader(TEMPLATE.parent)).from_string(fragment).render(item=item,g=game)
+    item=dict(plug_scout_ats=dict(selected=ats=='selected', side=ats_side,
+              away_line=ats_line, away_team='CIN'), plug_scout_ats_result=None,
+              plug_dynamic_official=True, plug_ats_status=ats, plug_ou_status=ou,
+              plug_dynamic_card=dict(ats='unused',ou=ou_pick,note='Saved official picks.'),
+              plug_ats_result=None,plug_ou_result=None)
+    return Environment(autoescape=True,undefined=StrictUndefined,
+        loader=FileSystemLoader(TEMPLATE.parent)).from_string(fragment).render(item=item)
 
 class PlugTopPicksPresentationTests(unittest.TestCase):
-    def test_both_selected_share_one_heading_and_exact_lines(self):
+    def test_both_selected_show_exact_lines_once(self):
         html=render_status(ats='selected',ou='selected')
-        self.assertEqual(html.count("The Plug\'s Top Picks:"),1)
-        self.assertIn('ATS</strong> – (CIN -2)',html)
-        self.assertIn('O/U</strong> – (Over 49)',html)
-        self.assertNotIn('Stay Away',html)
+        self.assertEqual(html.count('Plug ATS:</strong>'),1)
+        self.assertIn('CIN -2',html)
+        self.assertIn('O/U:</strong> Over 49',html)
+        self.assertNotIn('Stay away',html)
 
     def test_selected_spread_from_home_team_uses_opposite_quote(self):
-        html=render_status(ats='selected',ou='stay_away',ats_side='BAL',ats_line=-2)
-        self.assertIn('ATS</strong> – (BAL +2)',html)
-        self.assertNotIn('Stay Away',html)
-        self.assertNotIn('O/U</strong>',html)
-        self.assertEqual(html.count("The Plug\'s Top Picks:"),1)
+        html=render_status(ats='selected',ats_side='BAL',ats_line=-2)
+        self.assertIn('BAL +2',html)
+        self.assertNotIn('O/U:</strong>',html)
 
     def test_only_total_selected(self):
-        html=render_status(ats='stay_away',ou='selected')
-        self.assertIn('O/U</strong> – (Over 49)',html)
-        self.assertNotIn('Stay Away',html)
-        self.assertNotIn('ATS</strong> –',html)
+        html=render_status(ou='selected')
+        self.assertIn('O/U:</strong> Over 49',html)
+        self.assertNotIn('Plug ATS:</strong>',html)
+        self.assertIn('Plug ATS: Stay away',html)
 
-    def test_both_stay_away_no_heading(self):
+    def test_both_stay_away_no_selected_heading(self):
         html=render_status()
-        self.assertNotIn('Top Picks:',html)
-        self.assertNotIn('Stay Away',html)
-        self.assertNotIn('plug-top-picks',html)
+        self.assertIn('Plug ATS: Stay away',html)
+        self.assertNotIn('plug-selected-pick',html)
+        self.assertNotIn("The Plug's Picks:",html)
 
-    def test_pending_does_not_claim_stay_away(self):
+    def test_pending_official_market_does_not_claim_stay_away(self):
         html=render_status(ats='pending',ou='awaiting_weekly_selection')
-        self.assertNotIn('Awaiting weekly',html)
-        self.assertNotIn('Stay Away',html)
-        self.assertNotIn('Top Picks:',html)
+        self.assertNotIn('O/U:</strong>',html)
+        self.assertNotIn('plug-selected-pick',html)
+
 
 class DynamicSelectedPresentationTests(unittest.TestCase):
     def render(self,name,item):

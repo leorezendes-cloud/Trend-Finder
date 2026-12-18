@@ -6,10 +6,15 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scout_dynamic_public import records, _week_six_shadow_totals
+from scout_dynamic_public import records
 
 
 class ScoutDynamicCoverageTests(unittest.TestCase):
+    def setUp(self):
+        self.bundle = {'season':2026,'replay_history':[]}
+        stub=patch('scout5_totals.load_bundle',return_value=self.bundle)
+        stub.start();self.addCleanup(stub.stop)
+
     def test_week_with_no_verified_receipts_is_reported_as_missing_not_complete(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
@@ -50,44 +55,30 @@ class ScoutDynamicCoverageTests(unittest.TestCase):
 
 
 
-    def test_week7_uses_saved_positive_scout_totals_and_frozen_result(self):
+    def test_replay_preserves_saved_side_quote_and_grade_without_legacy_sources(self):
+        row=dict(game_id='2026_07_A_B',week=7,away_team='A',home_team='B',
+                 kickoff_utc='2026-10-25T17:00:00+00:00',ou_side='Over',
+                 total_quote={'line':43.5},grades=dict(ats='No Call',ou='Win',su='No Call'))
+        self.bundle['replay_history']=[row]
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{'TREND_FINDAH_SCOUT_DYNAMIC_PUBLIC':'0'}), \
+             patch('forecast_history.official_sources',side_effect=AssertionError('Legacy totals must not be read')):
+            result=records(Path(tmp),{},2026,7)
+        saved=result['scout_dynamic_records'][0]
+        self.assertEqual(saved['ou_side'],'Over')
+        self.assertEqual(saved['total_quote'],{'line':43.5})
+        self.assertEqual(saved['grades']['ou'],'Win')
+        self.assertEqual(result['scout_dynamic_counts']['ou']['Win'],1)
+        self.assertEqual(row.get('source'),None)
+
+    def test_replay_filters_week_and_season_and_flags_unavailable_bundle(self):
+        self.bundle['replay_history']=[dict(game_id='2026_06_A_B',week=6,
+            ou_side='Over',grades=dict(ats='No Call',ou='Win',su='No Call'))]
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp)
-            with (root/'nfl_games.csv').open('w',newline='') as handle:
-                writer=csv.DictWriter(handle,fieldnames=['game_id','season','week','game_type','away_team','home_team','away_score','home_score'])
-                writer.writeheader()
-                writer.writerow(dict(game_id='2026_07_A_B',season=2026,week=7,game_type='REG',away_team='A',home_team='B',away_score=24,home_score=20))
-            saved={'2026_07_A_B':{'game_id':'2026_07_A_B','season':2026,'week':7,'away_team':'A','home_team':'B','kickoff_utc':'2026-10-25T17:00:00+00:00','totals':{'quote':{'line':43.5},'prediction':{'lean':'Over'}}}}
-            with patch.dict(os.environ,{'TREND_FINDAH_SCOUT_DYNAMIC_PUBLIC':'0'}):
-                with patch('forecast_history.official_sources',return_value=saved):
-                    with patch('forecast_history.total_result',return_value='Correct'):
-                        result=records(root,{},2026,7)
-            self.assertEqual(result['scout_dynamic_counts']['ou']['Win'],1)
-            self.assertEqual(result['scout_dynamic_coverage'],{'expected':1,'available':1,'missing':0})
-            row=result['scout_dynamic_records'][0]
-            self.assertEqual(row['ou_side'],'Over')
-            self.assertEqual(row['grades']['ou'],'Win')
-            self.assertEqual(row['source'],'saved positive Scout totals')
+            for season,week in ((2026,7),(2030,None)):
+                self.assertEqual(records(Path(tmp),{},season,week)['scout_dynamic_records'],[])
+            with patch('scout5_totals.load_bundle',side_effect=ValueError('invalid bundle')):
+                result=records(Path(tmp),{},2026,6)
+            self.assertTrue(result['scout_dynamic_review'])
+            self.assertEqual(result['scout_dynamic_records'],[])
 
-
-    def test_week6_shadow_totals_use_frozen_candidate_schema_and_template_line_shape(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp)
-            config={'totals_model_file_sha256':'f'*64,'totals_candidate':{
-                'name':'Market + statistics','target_season':2026,'first_eligible_week':6,
-                'model':{'version':'scout4-totals-1'}}}
-            (root/'automatic_model.json').write_text(json.dumps(config))
-            shadow=[]
-            for n in range(14):
-                shadow.append({'game_id':f'2026_06_A{n}_B{n}','season':2026,'week':6,
-                    'market':'Total','model_sha256':'f'*64,'model_name':'Market + statistics',
-                    'away_team':f'A{n}','home_team':f'B{n}',
-                    'kickoff_utc':'2026-10-18T17:00:00+00:00','selected_side':'Over',
-                    'quote':{'line':44.5},'result':'Correct'})
-            with patch('scout4.shadow.view',return_value={'records':shadow}):
-                rows=_week_six_shadow_totals(root)
-            self.assertEqual(len(rows),14)
-            self.assertEqual(rows[0]['total_quote'],{'line':44.5})
-
-if __name__=='__main__':
-    unittest.main()
+if __name__=='__main__': unittest.main()
