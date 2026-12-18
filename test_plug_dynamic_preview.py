@@ -29,11 +29,12 @@ class DynamicPreviewTest(unittest.TestCase):
         self.assertNotIn("Updated with Vegas line movement",result)
         self.assertIn("Final pregame selections",result)
     def test_real_dashboard_template_keeps_preview_inactive_by_default(self):
-        # Inclusion is intentionally guarded: a missing dynamic card renders no
-        # research selection and cannot replace the official Plug picks.
+        # The live dashboard now renders official receipts only. Research
+        # preview rendering is tested separately above.
         source=(ROOT/"templates"/"expert_dashboard.html").read_text()
-        self.assertIn("{% include '_plug_dynamic_preview.html' %}",source)
-        self.assertIn("item.plug_dynamic_card if item.plug_dynamic_card is defined and not item.plug_dynamic_official|default(false) else none",source)
+        self.assertNotIn("{% include '_plug_dynamic_preview.html' %}",source)
+        self.assertIn("{% include '_plug_dynamic_official.html' %}",source)
+        self.assertIn("item.plug_dynamic_official|default(false)",source)
 
     def test_escape_untrusted_values(self):
         result=TEMPLATE.render(dynamic_card={
