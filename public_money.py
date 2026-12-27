@@ -79,17 +79,22 @@ def validate_market(row):
         if (row['market']=='Spread' and abs(a+b)>1e-8) or (row['market']=='Total' and (a!=b or a<=0)):raise ValueError('Inconsistent lines')
 
 def append_market_snapshots(root,rows):
-    path=root/'public_money_snapshots.csv';existing=[]
-    if path.exists():
-        with path.open(newline='') as f:
-            reader=csv.DictReader(f)
-            if reader.fieldnames!=FIELDS:raise ValueError('Unexpected market snapshot header')
-            existing=list(reader)
-    # Readers see either the old complete CSV or the new complete CSV.
+    path=root/'public_money_snapshots.csv'
+    # Copy one row at a time; keep atomic replacement and CSV normalization.
     temporary=path.with_suffix('.tmp')
-    with temporary.open('w',newline='') as f:
-        writer=csv.DictWriter(f,fieldnames=FIELDS);writer.writeheader();writer.writerows(existing);writer.writerows(rows)
-    temporary.replace(path)
+    try:
+        with temporary.open('w',newline='') as target:
+            writer=csv.DictWriter(target,fieldnames=FIELDS);writer.writeheader()
+            if path.exists():
+                with path.open(newline='') as source:
+                    reader=csv.DictReader(source)
+                    if reader.fieldnames!=FIELDS:raise ValueError('Unexpected market snapshot header')
+                    writer.writerows(reader)
+            writer.writerows(rows)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
 
 def grade(row,game):
     qualifies=max(float(row['handle_a']),float(row['handle_b']))>=65

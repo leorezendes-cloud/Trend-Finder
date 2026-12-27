@@ -35,12 +35,15 @@ def missing_markets(root, upcoming, now):
     with (root/'nfl_games.csv').open(newline='',encoding='utf-8-sig') as stream:
         games={g['game_id']:g for g in csv.DictReader(stream)}
     path=root/'public_money_snapshots.csv'
-    prices=[]
+    missing={(gid,market) for gid in upcoming for market in ('Spread','Total')}
     if path.exists():
         with path.open(newline='',encoding='utf-8-sig') as stream:
-            prices=list(csv.DictReader(stream))
-    return {(gid,market) for gid in upcoming for market in ('Spread','Total')
-            if quote(prices,games[gid],market,now) is None}
+            for row in csv.DictReader(stream):
+                key=(row.get('game_id'),row.get('market'))
+                if key in missing and quote((row,),games[key[0]],key[1],now) is not None:
+                    missing.remove(key)
+    return missing
+
 
 def missing_prices(root, upcoming, now):
     return sorted({gid for gid,market in missing_markets(root,upcoming,now)})
