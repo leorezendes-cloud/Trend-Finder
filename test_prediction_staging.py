@@ -369,7 +369,7 @@ class AtomicPipelineTests(unittest.TestCase):
         def legacy_validate(*args):
             try:return real_validate(*args)
             except staging.ExpiredPublicationQuote as error:raise ValueError(str(error))
-        with patch.object(staging,'publication_market_snapshot',side_effect=lambda raw,cutoff:raw), patch.object(staging,'validate',side_effect=legacy_validate):
+        with patch.object(staging,'write_publication_market_snapshot',side_effect=lambda source,target,cutoff: target.write(source.read())), patch.object(staging,'validate',side_effect=legacy_validate):
             with self.assertRaisesRegex(ValueError,'Quote outside'):self.run_pipeline()
         rejected=self.latest()
         candidate=rejected/'data/scout4/blend/predictions'/self.target().name
@@ -398,3 +398,20 @@ class AtomicPipelineTests(unittest.TestCase):
         self.assertEqual(staged,rows)
 
 if __name__ == '__main__': unittest.main()
+
+
+class StreamingSnapshotTests(unittest.TestCase):
+    def test_matches_previous_filter_bytes_and_hash(self):
+        import io
+        cutoff=datetime(2026,12,29,12,tzinfo=timezone.utc)
+        rows=[{'captured_at_utc':(cutoff-timedelta(seconds=age)).isoformat(), 'note':'comma, quote " and\r\nnewline'} for age in (-1,0,899,900,901,99999)]
+        rows.append({'captured_at_utc':'invalid','note':'bad'})
+        text=io.StringIO(newline='');w=csv.DictWriter(text,fieldnames=['captured_at_utc','note']);w.writeheader();w.writerows(rows)
+        raw=('\ufeff'+text.getvalue()).encode()
+        expected=io.StringIO(newline='');w=csv.DictWriter(expected,fieldnames=['captured_at_utc','note']);w.writeheader();w.writerows(rows[1:4])
+        with tempfile.TemporaryDirectory() as tmp:
+            source=Path(tmp)/'history.csv';target=Path(tmp)/'stage.csv';source.write_bytes(raw)
+            signature=staging.snapshot_publication_market(source,target,cutoff)
+            self.assertEqual(target.read_bytes(),expected.getvalue().encode())
+            self.assertEqual(signature,hashlib.sha256(target.read_bytes()).hexdigest())
+            self.assertEqual(source.read_bytes(),raw)

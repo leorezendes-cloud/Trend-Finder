@@ -28,10 +28,16 @@ class ExpiredPublicationQuote(StagingError):
 
 def publication_market_snapshot(raw, cutoff):
     """Keep only quotes publishable at this run's cutoff; primary CSV is untouched."""
-    from scout4.shadow import aware
-    reader = csv.DictReader(io.StringIO(raw.decode('utf-8-sig')))
     output = io.StringIO(newline='')
-    writer = csv.DictWriter(output, fieldnames=reader.fieldnames)
+    write_publication_market_snapshot(io.StringIO(raw.decode('utf-8-sig')), output, cutoff)
+    return output.getvalue().encode()
+
+
+def write_publication_market_snapshot(source, target, cutoff):
+    """Stream the same filtered CSV without retaining the historical input."""
+    from scout4.shadow import aware
+    reader = csv.DictReader(source)
+    writer = csv.DictWriter(target, fieldnames=reader.fieldnames)
     writer.writeheader()
     for row in reader:
         try:
@@ -40,7 +46,19 @@ def publication_market_snapshot(raw, cutoff):
             continue
         if 0 <= age <= 900:
             writer.writerow(row)
-    return output.getvalue().encode()
+
+
+def snapshot_publication_market(path, target, cutoff):
+    with path.open('r', encoding='utf-8-sig', newline='') as source:
+        with target.open('x', encoding='utf-8', newline='') as output:
+            write_publication_market_snapshot(source, output, cutoff)
+            output.flush(); os.fsync(output.fileno())
+    fingerprint = hashlib.sha256()
+    with target.open('rb') as stream:
+        for block in iter(lambda: stream.read(65536), b''):
+            fingerprint.update(block)
+    sync_directory(target.parent)
+    return fingerprint.hexdigest()
 
 
 def digest(raw):
@@ -214,9 +232,9 @@ def snapshot(root, source, stage, config_path, cutoff):
     for name in CORE:
         copy(source/name, name, config['code_sha256'][name])
     # Configuration identity is unchanged; no model fitting or config creation.
-    for name in ('nfl_games.csv','public_money_snapshots.csv'):
-        copy(root/name, name, transform=(lambda raw: publication_market_snapshot(raw, cutoff))
-             if name == 'public_money_snapshots.csv' else None)
+    copy(root/'nfl_games.csv', 'nfl_games.csv')
+    name = 'public_money_snapshots.csv'
+    fingerprints[name] = snapshot_publication_market(root/name, stage/name, cutoff)
     years = {g['season'] for g in read_csv(stage/'nfl_games.csv')
              if g['game_type']=='REG' and g.get('gameday') and g.get('gametime')
              and 0 < (kickoff(g)-cutoff).total_seconds() <= 7*86400}
